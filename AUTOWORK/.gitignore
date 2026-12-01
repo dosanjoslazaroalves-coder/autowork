@@ -1,4 +1,5 @@
 .venv/
+.tools/
 .vscode/
 
 __pycache__/
@@ -15,3 +16,14 @@ modules/voz_teste/output/
 APP_AUTOWORK/.pnpm-store/
 APP_AUTOWORK/*.exe
 APP_AUTOWORK/python/*.exe
+APP_AUTOWORK/tauri-app/src-tauri/target/
+APP_AUTOWORK/.tmp/
+APP_AUTOWORK/releases/*.exe
+APP_AUTOWORK/releases/**/*.exe
+APP_AUTOWORK/releases/**/SOURCE.zip
+APP_AUTOWORK/python/autowork-api/
+
+!.env.example
+
+# Arquivos de modelo baixados separadamente
+models/piper/*.onnx

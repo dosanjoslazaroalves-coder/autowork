@@ -5,8 +5,11 @@ a = Analysis(
     binaries=[],
     datas=[
         ('modules/dados/*.json', 'modules/dados'),
+        ('models/piper/*.onnx*', 'models/piper'),
     ],
     hiddenimports=[
+        'piper',
+        'onnxruntime',
         'pyaudio',
         'speech_recognition',
         'sounddevice',

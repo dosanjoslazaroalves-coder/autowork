@@ -1,0 +1,28 @@
+{
+  "exe": "C:\\Users\\dosan\\Documents\\autowork\\AUTOWORK\\APP_AUTOWORK\\tauri-app\\src-tauri\\target\\debug\\autowork-desktop.exe",
+  "workingDirectory": "C:\\Users\\dosan\\AppData\\Local\\Temp",
+  "stateDirectory": "C:\\Users\\dosan\\AppData\\Local\\Temp\\autowork-native-v050-6M2qRq",
+  "startupMs": 9130,
+  "nativeIPC": true,
+  "protocol": 1,
+  "realCore": true,
+  "realPiper": true,
+  "maxRMS": 0.2224377691745758,
+  "voiceControls": {
+    "started": true,
+    "stopped": true
+  },
+  "sharedCorePid": 5880,
+  "sharedSession": true,
+  "quickWindow": true,
+  "shortcut": {
+    "error": null,
+    "registered": true,
+    "shortcut": "Control+Space"
+  },
+  "reconnectionMs": 4851,
+  "historyPreserved": true,
+  "automaticReplay": false,
+  "renderer": "ANGLE (Intel, Intel(R) UHD Graphics (0x0000A7A9) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "pageErrors": []
+}

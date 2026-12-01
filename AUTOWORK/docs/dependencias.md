@@ -1,3 +1,5 @@
+> **Documento histórico parcialmente desatualizado:** para configuração e limitações atuais, consulte [migração de IA](migracao-ia.md).
+
 # Dependencias
 
 ## Dependencias principais de `requirements.txt`

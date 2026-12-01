@@ -1,3 +1,4 @@
+import pytest
 import unittest
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -47,6 +48,7 @@ class TestTempoDatas(unittest.TestCase):
         self.assertEqual(dt.day, 11)
         self.assertEqual(desc, "amanhã")
 
+@pytest.mark.usefixtures("clima_simulado")
 class TestClima(unittest.TestCase):
     def test_clima_cidade(self):
         res = consultar_clima("Campinas", "hoje")

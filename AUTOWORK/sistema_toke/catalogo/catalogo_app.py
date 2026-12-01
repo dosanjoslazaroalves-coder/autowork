@@ -127,6 +127,7 @@ MAPA_APPS.update({
     "mongodb compass": "MongoDB Compass",
     "mongo compass": "MongoDB Compass",
     "mongodbcompass": "MongoDB Compass",
+    "ollama": "Ollama",
     "ollama app": "Ollama",
     "python interpreter": "Python",
     "node.js": "Node.js",

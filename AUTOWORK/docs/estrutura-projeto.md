@@ -1,3 +1,5 @@
+> **Documento histórico parcialmente desatualizado:** para configuração e limitações atuais, consulte [migração de IA](migracao-ia.md).
+
 # Estrutura do projeto
 
 A raiz analisada foi `C:\Users\Marco Antônio\Documents\Chat\AUTOWORK`.

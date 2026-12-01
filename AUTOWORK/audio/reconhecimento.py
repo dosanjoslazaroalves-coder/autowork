@@ -17,6 +17,7 @@ class ServicoReconhecimento:
         self.recognizer = recognizer
         self.idioma = idioma
         self.ultimo_erro: Optional[str] = None
+        self.ultima_metrica = {}
 
     def transcrever(self, audio: Optional[sr.AudioData]) -> Optional[str]:
         """Retorna texto normalizado, ou None se não entendeu / sem áudio."""
@@ -37,6 +38,8 @@ class ServicoReconhecimento:
             self.ultimo_erro = str(exc)
             logger.exception("[VOICE] erro inesperado no reconhecimento")
             return None
+        finally:
+            self.ultima_metrica = {"recognition_ms": (time.perf_counter() - t0) * 1000}
         resultado = texto.lower().strip()
         logger.info("[VOICE] reconhecimento em %.2fs", time.perf_counter() - t0)
         logger.info('[VOICE] texto: "%s"', resultado)

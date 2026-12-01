@@ -11,7 +11,7 @@ class VoiceProfileConfig(TypedDict):
 
 
 # Motor ativo: "edge" | "piper" | "kokoro"
-VOICE_ENGINE = "edge"
+VOICE_ENGINE = "piper"
 
 # Perfis: "jarvis" | "normal" | "alerta"
 VOICE_PROFILE = "jarvis"

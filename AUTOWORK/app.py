@@ -1,12 +1,3 @@
-"""AUTOWORK — Ponto de entrada e orquestração da execução.
-
-Fluxo: MICROFONE → CAPTURA → RECONHECIMENTO → WAKE WORD → INTERPRETADOR
-→ (comando | conversa | clima | hora | apresentação) → RESPOSTA → TTS → INTERFACE.
-
-O app.py compõe os serviços existentes (audio/, core/, dispatcher, interface/)
-e injeta uma ponte que traduz os eventos do Orquestrador para a interface HUD.
-A lógica de cada etapa permanece nos seus módulos originais.
-"""
 from __future__ import annotations
 
 import argparse

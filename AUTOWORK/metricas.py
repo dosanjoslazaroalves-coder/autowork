@@ -826,12 +826,12 @@ class MedidorCiclo:
         rotulos = {
             "captura": "Captura",
             "google": "Google Speech",
-            "ollama": "Ollama",
+            "groq": "GroqCloud",
             "json": "JSON",
             "execucao": "Execução",
             "tts": "TTS",
         }
-        ordem = ("captura", "google", "ollama", "json", "execucao", "tts")
+        ordem = ("captura", "google", "groq", "json", "execucao", "tts")
         linhas = [titulo, ""]
         for chave in ordem:
             if chave in self.tempos:

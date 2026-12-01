@@ -1,3 +1,5 @@
+> **Documento histórico parcialmente desatualizado:** para configuração e limitações atuais, consulte [migração de IA](migracao-ia.md).
+
 # Modulos Python
 
 Esta pagina documenta todos os arquivos `.py` encontrados fora de `.venv`, `__pycache__` e `.pytest_cache`.

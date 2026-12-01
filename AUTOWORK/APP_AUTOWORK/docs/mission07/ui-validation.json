@@ -1,0 +1,54 @@
+{
+  "backend": "real Python/core; external providers disabled",
+  "transport": "Tauri IPC adapter, native transport tested separately",
+  "command": true,
+  "deduplication": true,
+  "memory": true,
+  "favorites": true,
+  "attachments": true,
+  "safeMarkdown": true,
+  "webgl": true,
+  "scales": [
+    {
+      "scale": "100",
+      "document": 1440,
+      "width": 1440,
+      "panel": 1208,
+      "panelWidth": 1208
+    },
+    {
+      "scale": "125",
+      "document": 1440,
+      "width": 1440,
+      "panel": 1150,
+      "panelWidth": 1150
+    },
+    {
+      "scale": "150",
+      "document": 1440,
+      "width": 1440,
+      "panel": 1320,
+      "panelWidth": 1320
+    },
+    {
+      "scale": "175",
+      "document": 1440,
+      "width": 1440,
+      "panel": 1300,
+      "panelWidth": 1300
+    },
+    {
+      "scale": "200",
+      "document": 1440,
+      "width": 1440,
+      "panel": 1280,
+      "panelWidth": 1280
+    }
+  ],
+  "reducedMotion": true,
+  "keyboardPalette": true,
+  "unavailableMicrophoneFallback": true,
+  "reconnectionUI": true,
+  "historyAfterReload": true,
+  "pageErrors": []
+}

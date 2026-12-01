@@ -162,27 +162,16 @@ class TestExecutorComplexo(unittest.TestCase):
         )
         self.assertEqual(len(resultado["resultados"]), 2)
 
-    @patch("sist_comd_complex.interpretador_complex.requests")
-    def test_ollama_interpreta_sequencia_ambigua(self, mock_requests):
-        resposta = MagicMock()
-        resposta.json.return_value = {
-            "response": (
-                '{"etapas": ['
-                '{"acao":"abrir_aplicativo","parametros":{"nome":"Chrome"}},'
-                '{"acao":"abrir_site","parametros":{"site":"github"}}'
-                ']}'
-            )
-        }
-        mock_requests.post.return_value = resposta
-
+    @patch("sist_comd_complex.interpretador_complex.groq_client.gerar")
+    def test_groq_interpreta_sequencia_ambigua(self, gerar):
+        gerar.return_value = ('{"etapas": ['
+            '{"acao":"abrir_aplicativo","alvo":"Chrome","dependencias":[]},'
+            '{"acao":"abrir_site","alvo":"github","dependencias":[]}]}')
         plano = interpretar_comando_complexo("quero abrir o Chrome e abrir o GitHub")
-
-        self.assertEqual(
-            [etapa["acao"] for etapa in plano["etapas"]],
-            ["abrir_aplicativo", "abrir_site"],
-        )
+        self.assertEqual([etapa["acao"] for etapa in plano["etapas"]],
+                         ["abrir_aplicativo", "abrir_site"])
         self.assertEqual(plano["etapas"][0]["dependencias"], [])
-        mock_requests.post.assert_called_once()
+        gerar.assert_called_once()
 
     def test_timeout(self):
         def lento(acao, params):

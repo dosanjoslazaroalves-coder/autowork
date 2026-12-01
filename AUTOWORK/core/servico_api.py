@@ -11,11 +11,16 @@ import logging
 import sys
 import threading
 import time
+from collections import deque
+from contextvars import ContextVar
+from datetime import datetime, timezone
 from typing import Any
+from uuid import uuid4
 
 from core.estados import Estado
 
 logger = logging.getLogger(__name__)
+_EVENT_REQUEST_ID: ContextVar[str | None] = ContextVar("autowork_event_request_id", default=None)
 
 
 class _OuvinteApi:
@@ -27,19 +32,61 @@ class _OuvinteApi:
         self.ultima_resposta: dict[str, Any] = {}
         self.nivel_audio = 0.0
         self._nivel_audio_at = 0.0
+        self._audio_timestamp = None
         self._lock = threading.RLock()
+        self._event_sequence = 0
+        self._events: deque[dict[str, Any]] = deque(maxlen=512)
+        self.sinks = []
+        self._voice_context = threading.local()
+
+    def _record(self, event_type: str, payload: dict[str, Any]) -> None:
+        """Keep a bounded, versioned event journal for desktop IPC consumers."""
+        with self._lock:
+            self._event_sequence += 1
+            event = {
+                "version": 1,
+                "event_id": self._event_sequence,
+                "type": event_type,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "request_id": _EVENT_REQUEST_ID.get(),
+                "payload": payload,
+            }
+            self._events.append(event)
+        for sink in tuple(self.sinks):
+            try:
+                sink(event)
+            except Exception:
+                logger.exception("Falha ao persistir evento desktop")
+
+    def events_since(self, cursor: int) -> dict[str, Any]:
+        with self._lock:
+            first = self._events[0]["event_id"] if self._events else self._event_sequence + 1
+            return {
+                "version": 1,
+                "cursor": self._event_sequence,
+                "dropped": max(0, first - cursor - 1),
+                "events": [dict(event) for event in self._events if event["event_id"] > cursor],
+            }
 
     def ao_estado(self, estado: Estado) -> None:
         with self._lock:
             self.estado = estado
+        self._record("assistant.state_changed", {"state": estado.name})
+        if estado == Estado.IDLE and getattr(self._voice_context, "token", None) is not None:
+            _EVENT_REQUEST_ID.reset(self._voice_context.token)
+            self._voice_context.token = None
 
     def ao_transcricao(self, texto: str) -> None:
+        if _EVENT_REQUEST_ID.get() is None:
+            self._voice_context.token = _EVENT_REQUEST_ID.set(str(uuid4()))
         with self._lock:
             self.ultima_transcricao = texto
+        self._record("assistant.transcription", {"text": texto})
 
     def ao_resposta(self, resultado: dict[str, Any]) -> None:
         with self._lock:
             self.ultima_resposta = dict(resultado)
+        self._record("assistant.response", {"result": dict(resultado)})
 
     def snapshot(self) -> dict[str, Any]:
         """Lê os eventos já publicados sem esperar o comando terminar."""
@@ -52,12 +99,19 @@ class _OuvinteApi:
                 "last_transcript": self.ultima_transcricao,
                 "last_response": dict(self.ultima_resposta),
                 "audio_level": nivel,
+                "audio_timestamp": self._audio_timestamp,
             }
 
     def ao_nivel(self, nivel: float) -> None:
         with self._lock:
-            self.nivel_audio = max(0.0, min(1.0, float(nivel)))
+            valor = max(0.0, float(nivel))
+            # Microphone callbacks carry raw 16-bit RMS; Piper reports normalized
+            # float RMS. Convert both sources to the same 0..1 UI contract.
+            if self.estado == Estado.OUVINDO:
+                valor /= 32768.0
+            self.nivel_audio = max(0.0, min(1.0, valor))
             self._nivel_audio_at = time.monotonic()
+            self._audio_timestamp = datetime.now(timezone.utc).isoformat()
 
     def ao_status(self, _nome: str, _valor: str) -> None:
         pass
@@ -91,6 +145,7 @@ class ServicoApi:
         self._voice_thread: threading.Thread | None = None
         self._voice_stop = threading.Event()
         self._voice_lock = threading.RLock()
+        self.configure_orchestrator = None
 
     @staticmethod
     def _configurar_saida() -> None:
@@ -111,7 +166,10 @@ class ServicoApi:
 
                 # A ponte desktop precisa conseguir parar a escuta sem matar o
                 # processo; o terminal preserva seu timeout padrão (None).
-                captura = ServicoCaptura(listen_timeout=1.0)
+                # Desktop conversations allow natural pauses and longer phrases.
+                # Keep terminal defaults stable; do not claim a measured STT gain.
+                captura = ServicoCaptura(listen_timeout=1.0, pause_threshold=0.9,
+                                         non_speaking_duration=0.4, phrase_time_limit=45.0)
                 reconhecimento = ServicoReconhecimento(captura.recognizer)
                 orquestrador = Orquestrador(
                     captura,
@@ -121,6 +179,8 @@ class ServicoApi:
                 # A entrada textual está pronta sem calibrar/abrir o microfone.
                 orquestrador._set_estado(Estado.IDLE)
                 self._orquestrador = orquestrador
+                if self.configure_orchestrator:
+                    self.configure_orchestrator(orquestrador)
             return self._orquestrador
 
     def status(self) -> dict[str, Any]:
@@ -135,8 +195,17 @@ class ServicoApi:
             "queue_size": orquestrador.fila_execucao.tamanho(),
             "context": orquestrador.contexto_execucao.snapshot(),
             "voice_running": self.voice_running,
+            "tts_enabled": self._tts_enabled,
+            "audio_source": "piper" if orquestrador.estado == Estado.FALANDO else "microphone" if orquestrador.estado == Estado.OUVINDO else None,
+            "voice_metrics": {**getattr(orquestrador._captura, "ultima_metrica", {}),
+                              **getattr(getattr(orquestrador, "_stt", None), "ultima_metrica", {})},
+            "processing_metrics": getattr(orquestrador, "ultima_metrica", {}),
+            "tts_metrics": getattr(sys.modules.get("audio.tts"), "obter_ultima_metrica", lambda: {})(),
             **self._ouvinte.snapshot(),
         }
+
+    def events_since(self, cursor: int) -> dict[str, Any]:
+        return self._ouvinte.events_since(cursor)
 
     @property
     def voice_running(self) -> bool:
@@ -152,6 +221,9 @@ class ServicoApi:
             orquestrador = self._obter_orquestrador()
             self._orquestrador = orquestrador
             self._voice_stop.clear()
+            orquestrador._stop_requested = False
+            if hasattr(orquestrador._captura, "cancel_event"):
+                orquestrador._captura.cancel_event.clear()
 
             def executar_voz() -> None:
                 try:
@@ -186,15 +258,17 @@ class ServicoApi:
             thread = self._voice_thread
             if orquestrador is not None:
                 orquestrador.parar()
+                if hasattr(orquestrador._captura, "cancel_event"):
+                    orquestrador._captura.cancel_event.set()
             if thread and thread.is_alive() and thread is not threading.current_thread():
                 thread.join(timeout=2.5)
             if thread and not thread.is_alive():
                 self._voice_thread = None
-            if orquestrador is not None and orquestrador.estado not in (Estado.ERRO, Estado.ENCERRANDO):
+            if orquestrador is not None and orquestrador.estado not in (Estado.ERRO, Estado.ENCERRANDO) and not (self._tts_thread and self._tts_thread.is_alive()):
                 orquestrador._set_estado(Estado.IDLE)
             return self.status()
 
-    def processar_comando(self, texto: str) -> dict[str, Any]:
+    def processar_comando(self, texto: str, request_id: str | None = None) -> dict[str, Any]:
         """Processa texto com o pipeline oficial e reproduz a resposta via TTS."""
         texto_limpo = texto.strip()
         if not texto_limpo:
@@ -202,53 +276,64 @@ class ServicoApi:
 
         inicio = time.perf_counter()
         logger.info("[ServicoApi] processando comando textual: %r", texto_limpo)
-        with self._lock:
-            orquestrador = self._obter_orquestrador()
-            from core.orquestrador import Orquestrador
-            # Reproduz o envelope de estados do ciclo textual sem iniciar áudio.
-            orquestrador._notificar_ouvinte("ao_transcricao", texto_limpo)
-            orquestrador._set_estado(Estado.PROCESSANDO)
-            try:
-                resultado = dict(orquestrador.processar_comando(texto_limpo))
-            except Exception:
-                logger.exception("[ServicoApi] Erro ao processar comando textual no núcleo AUTOWORK.")
-                orquestrador._notificar_ouvinte("ao_resposta", {
-                    "status": "erro_excecao",
-                    "estado": Estado.ERRO.name,
-                    "mensagem": "Erro interno do AUTOWORK. Consulte os logs.",
-                })
-                orquestrador._set_estado(Estado.ERRO)
-                raise
+        token = _EVENT_REQUEST_ID.set(request_id)
+        try:
+            with self._lock:
+                orquestrador = self._obter_orquestrador()
+                from core.orquestrador import Orquestrador
+                # Reproduz o envelope de estados do ciclo textual sem iniciar áudio.
+                orquestrador._notificar_ouvinte("ao_transcricao", texto_limpo)
+                orquestrador._set_estado(Estado.PROCESSANDO)
+                try:
+                    resultado = dict(orquestrador.processar_comando(texto_limpo))
+                except Exception:
+                    logger.exception("[ServicoApi] Erro ao processar comando textual no núcleo AUTOWORK.")
+                    orquestrador._notificar_ouvinte("ao_resposta", {
+                        "status": "erro_excecao",
+                        "estado": Estado.ERRO.name,
+                        "mensagem": "Erro interno do AUTOWORK. Consulte os logs.",
+                    })
+                    orquestrador._set_estado(Estado.ERRO)
+                    raise
 
-            estado_resultado = self._estado_do_resultado(resultado)
-            resultado["estado"] = estado_resultado.name
-            orquestrador._notificar_ouvinte("ao_resposta", resultado)
-            orquestrador._set_estado(estado_resultado)
+                estado_resultado = self._estado_do_resultado(resultado)
+                resultado["estado"] = estado_resultado.name
+                orquestrador._notificar_ouvinte("ao_resposta", resultado)
+                orquestrador._set_estado(estado_resultado)
 
-            mensagem = resultado.get("mensagem", "")
-            if self._tts_enabled and mensagem and Orquestrador._deve_falar(resultado):
-                # Reutiliza a política, personalidade e motor de voz do fluxo
-                # de microfone do Orquestrador.
-                orquestrador._set_estado(Estado.FALANDO)
-                if self._tts_async:
-                    self._iniciar_tts(orquestrador, mensagem, estado_resultado)
+                mensagem = resultado.get("mensagem", "")
+                if self._tts_enabled and mensagem and Orquestrador._deve_falar(resultado):
+                    # Reutiliza a política, personalidade e motor de voz do fluxo
+                    # de microfone do Orquestrador.
+                    orquestrador._set_estado(Estado.FALANDO)
+                    if self._tts_async:
+                        self._iniciar_tts(orquestrador, mensagem, estado_resultado, request_id)
+                    else:
+                        tts_ok = orquestrador._falar_resposta(mensagem)
+                        orquestrador._set_estado(estado_resultado if tts_ok else Estado.ERRO)
+                        orquestrador._set_estado(Estado.IDLE)
                 else:
-                    tts_ok = orquestrador._falar_resposta(mensagem)
-                    orquestrador._set_estado(estado_resultado if tts_ok else Estado.ERRO)
                     orquestrador._set_estado(Estado.IDLE)
-            else:
-                orquestrador._set_estado(Estado.IDLE)
-            logger.info("[ServicoApi] resultado status=%s acao=%s estado=%s",
-                        resultado.get("status"), resultado.get("acao"), resultado["estado"])
-            logger.info("[PERF] API comando total em %.1f ms", (time.perf_counter() - inicio) * 1000)
-            return resultado
+                logger.info("[ServicoApi] resultado status=%s acao=%s estado=%s",
+                            resultado.get("status"), resultado.get("acao"), resultado["estado"])
+                logger.info("[PERF] API comando total em %.1f ms", (time.perf_counter() - inicio) * 1000)
+                return resultado
+        finally:
+            _EVENT_REQUEST_ID.reset(token)
 
-    def _iniciar_tts(self, orquestrador, mensagem: str, estado_resultado: Estado) -> None:
+    def _iniciar_tts(
+        self,
+        orquestrador,
+        mensagem: str,
+        estado_resultado: Estado,
+        request_id: str | None = None,
+    ) -> None:
         """Reproduz TTS HTTP sem manter a requisição bloqueada."""
         if self._tts_thread is not None and self._tts_thread.is_alive():
             raise ValueError("A resposta de voz anterior ainda está sendo reproduzida.")
 
         def reproduzir() -> None:
+            token = _EVENT_REQUEST_ID.set(request_id)
             try:
                 tts_ok = orquestrador._falar_resposta(mensagem)
                 if not tts_ok:
@@ -265,6 +350,7 @@ class ServicoApi:
                     self._tts_thread = None
                     orquestrador._set_estado(estado_resultado if tts_ok else Estado.ERRO)
                     orquestrador._set_estado(Estado.IDLE)
+                _EVENT_REQUEST_ID.reset(token)
 
         self._tts_thread = threading.Thread(
             target=reproduzir,

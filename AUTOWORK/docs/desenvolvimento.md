@@ -1,3 +1,5 @@
+> **Documento histórico parcialmente desatualizado:** para configuração e limitações atuais, consulte [migração de IA](migracao-ia.md).
+
 # Guia de desenvolvimento
 
 ## Antes de modificar

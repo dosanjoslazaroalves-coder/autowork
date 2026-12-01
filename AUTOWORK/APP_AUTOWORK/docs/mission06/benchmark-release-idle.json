@@ -1,0 +1,628 @@
+{
+  "phase": "release-idle",
+  "sample_seconds": 10,
+  "rss_sum_idle_bytes": 706662400,
+  "rss_sum_peak_bytes": 706662400,
+  "cpu_one_core_percent_mean": 107.79122662340474,
+  "logical_cores": 6,
+  "gpu": "not measured",
+  "note": "Working-set sums include shared pages; CPU 100% means one logical core.",
+  "samples": [
+    {
+      "rss_sum_bytes": 593743872,
+      "cpu_one_core_percent": 0,
+      "processes": [
+        {
+          "pid": 14748,
+          "name": "autowork-desktop.exe",
+          "rss_bytes": 28344320
+        },
+        {
+          "pid": 23896,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 110477312
+        },
+        {
+          "pid": 23936,
+          "name": "autowork-api.exe",
+          "rss_bytes": 8957952
+        },
+        {
+          "pid": 16864,
+          "name": "conhost.exe",
+          "rss_bytes": 7647232
+        },
+        {
+          "pid": 24468,
+          "name": "autowork-api.exe",
+          "rss_bytes": 46391296
+        },
+        {
+          "pid": 16392,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 10096640
+        },
+        {
+          "pid": 21716,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 40767488
+        },
+        {
+          "pid": 20116,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 202248192
+        },
+        {
+          "pid": 14648,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 20393984
+        },
+        {
+          "pid": 1940,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 118419456
+        }
+      ]
+    },
+    {
+      "rss_sum_bytes": 602095616,
+      "cpu_one_core_percent": 128.54812653916457,
+      "processes": [
+        {
+          "pid": 14748,
+          "name": "autowork-desktop.exe",
+          "rss_bytes": 28344320
+        },
+        {
+          "pid": 23896,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 110477312
+        },
+        {
+          "pid": 23936,
+          "name": "autowork-api.exe",
+          "rss_bytes": 8957952
+        },
+        {
+          "pid": 16864,
+          "name": "conhost.exe",
+          "rss_bytes": 7647232
+        },
+        {
+          "pid": 24468,
+          "name": "autowork-api.exe",
+          "rss_bytes": 57470976
+        },
+        {
+          "pid": 16392,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 10096640
+        },
+        {
+          "pid": 21716,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 40767488
+        },
+        {
+          "pid": 20116,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 202252288
+        },
+        {
+          "pid": 14648,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 20393984
+        },
+        {
+          "pid": 1940,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 115687424
+        }
+      ]
+    },
+    {
+      "rss_sum_bytes": 610361344,
+      "cpu_one_core_percent": 99.52406794319012,
+      "processes": [
+        {
+          "pid": 14748,
+          "name": "autowork-desktop.exe",
+          "rss_bytes": 28344320
+        },
+        {
+          "pid": 23896,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 110477312
+        },
+        {
+          "pid": 23936,
+          "name": "autowork-api.exe",
+          "rss_bytes": 8957952
+        },
+        {
+          "pid": 16864,
+          "name": "conhost.exe",
+          "rss_bytes": 7647232
+        },
+        {
+          "pid": 24468,
+          "name": "autowork-api.exe",
+          "rss_bytes": 61710336
+        },
+        {
+          "pid": 16392,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 10096640
+        },
+        {
+          "pid": 21716,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 40767488
+        },
+        {
+          "pid": 20116,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 204816384
+        },
+        {
+          "pid": 14648,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 20393984
+        },
+        {
+          "pid": 1940,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 117149696
+        }
+      ]
+    },
+    {
+      "rss_sum_bytes": 612999168,
+      "cpu_one_core_percent": 82.66932514857785,
+      "processes": [
+        {
+          "pid": 14748,
+          "name": "autowork-desktop.exe",
+          "rss_bytes": 28344320
+        },
+        {
+          "pid": 23896,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 110477312
+        },
+        {
+          "pid": 23936,
+          "name": "autowork-api.exe",
+          "rss_bytes": 8957952
+        },
+        {
+          "pid": 16864,
+          "name": "conhost.exe",
+          "rss_bytes": 7647232
+        },
+        {
+          "pid": 24468,
+          "name": "autowork-api.exe",
+          "rss_bytes": 61710336
+        },
+        {
+          "pid": 16392,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 10096640
+        },
+        {
+          "pid": 21716,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 40767488
+        },
+        {
+          "pid": 20116,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 204816384
+        },
+        {
+          "pid": 14648,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 20393984
+        },
+        {
+          "pid": 1940,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 119787520
+        }
+      ]
+    },
+    {
+      "rss_sum_bytes": 613834752,
+      "cpu_one_core_percent": 73.61408239423719,
+      "processes": [
+        {
+          "pid": 14748,
+          "name": "autowork-desktop.exe",
+          "rss_bytes": 28307456
+        },
+        {
+          "pid": 23896,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 110874624
+        },
+        {
+          "pid": 23936,
+          "name": "autowork-api.exe",
+          "rss_bytes": 8957952
+        },
+        {
+          "pid": 16864,
+          "name": "conhost.exe",
+          "rss_bytes": 7647232
+        },
+        {
+          "pid": 24468,
+          "name": "autowork-api.exe",
+          "rss_bytes": 61710336
+        },
+        {
+          "pid": 16392,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 19152896
+        },
+        {
+          "pid": 21716,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 40734720
+        },
+        {
+          "pid": 20116,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 198496256
+        },
+        {
+          "pid": 14648,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 20393984
+        },
+        {
+          "pid": 1940,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 117559296
+        }
+      ]
+    },
+    {
+      "rss_sum_bytes": 614174720,
+      "cpu_one_core_percent": 59.139051862709564,
+      "processes": [
+        {
+          "pid": 14748,
+          "name": "autowork-desktop.exe",
+          "rss_bytes": 28307456
+        },
+        {
+          "pid": 23896,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 110874624
+        },
+        {
+          "pid": 23936,
+          "name": "autowork-api.exe",
+          "rss_bytes": 8957952
+        },
+        {
+          "pid": 16864,
+          "name": "conhost.exe",
+          "rss_bytes": 7647232
+        },
+        {
+          "pid": 24468,
+          "name": "autowork-api.exe",
+          "rss_bytes": 61710336
+        },
+        {
+          "pid": 16392,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 19148800
+        },
+        {
+          "pid": 21716,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 40726528
+        },
+        {
+          "pid": 20116,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 197005312
+        },
+        {
+          "pid": 14648,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 20393984
+        },
+        {
+          "pid": 1940,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 119402496
+        }
+      ]
+    },
+    {
+      "rss_sum_bytes": 615649280,
+      "cpu_one_core_percent": 87.49423581948481,
+      "processes": [
+        {
+          "pid": 14748,
+          "name": "autowork-desktop.exe",
+          "rss_bytes": 28450816
+        },
+        {
+          "pid": 23896,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 110878720
+        },
+        {
+          "pid": 23936,
+          "name": "autowork-api.exe",
+          "rss_bytes": 8957952
+        },
+        {
+          "pid": 16864,
+          "name": "conhost.exe",
+          "rss_bytes": 7647232
+        },
+        {
+          "pid": 24468,
+          "name": "autowork-api.exe",
+          "rss_bytes": 69947392
+        },
+        {
+          "pid": 16392,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 19148800
+        },
+        {
+          "pid": 21716,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 40726528
+        },
+        {
+          "pid": 20116,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 192798720
+        },
+        {
+          "pid": 14648,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 20393984
+        },
+        {
+          "pid": 1940,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 116699136
+        }
+      ]
+    },
+    {
+      "rss_sum_bytes": 680894464,
+      "cpu_one_core_percent": 128.87209605172424,
+      "processes": [
+        {
+          "pid": 14748,
+          "name": "autowork-desktop.exe",
+          "rss_bytes": 28684288
+        },
+        {
+          "pid": 23896,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 113557504
+        },
+        {
+          "pid": 23936,
+          "name": "autowork-api.exe",
+          "rss_bytes": 8957952
+        },
+        {
+          "pid": 16864,
+          "name": "conhost.exe",
+          "rss_bytes": 7626752
+        },
+        {
+          "pid": 24468,
+          "name": "autowork-api.exe",
+          "rss_bytes": 80187392
+        },
+        {
+          "pid": 16392,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 19148800
+        },
+        {
+          "pid": 21716,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 40771584
+        },
+        {
+          "pid": 20116,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 233213952
+        },
+        {
+          "pid": 14648,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 20520960
+        },
+        {
+          "pid": 1940,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 128225280
+        }
+      ]
+    },
+    {
+      "rss_sum_bytes": 682729472,
+      "cpu_one_core_percent": 193.089406169516,
+      "processes": [
+        {
+          "pid": 14748,
+          "name": "autowork-desktop.exe",
+          "rss_bytes": 28708864
+        },
+        {
+          "pid": 23896,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 113668096
+        },
+        {
+          "pid": 23936,
+          "name": "autowork-api.exe",
+          "rss_bytes": 8966144
+        },
+        {
+          "pid": 16864,
+          "name": "conhost.exe",
+          "rss_bytes": 7626752
+        },
+        {
+          "pid": 24468,
+          "name": "autowork-api.exe",
+          "rss_bytes": 81092608
+        },
+        {
+          "pid": 16392,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 19148800
+        },
+        {
+          "pid": 21716,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 40771584
+        },
+        {
+          "pid": 20116,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 235884544
+        },
+        {
+          "pid": 14648,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 20537344
+        },
+        {
+          "pid": 1940,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 126324736
+        }
+      ]
+    },
+    {
+      "rss_sum_bytes": 703676416,
+      "cpu_one_core_percent": 114.60518874329972,
+      "processes": [
+        {
+          "pid": 14748,
+          "name": "autowork-desktop.exe",
+          "rss_bytes": 28749824
+        },
+        {
+          "pid": 23896,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 113369088
+        },
+        {
+          "pid": 23936,
+          "name": "autowork-api.exe",
+          "rss_bytes": 8966144
+        },
+        {
+          "pid": 16864,
+          "name": "conhost.exe",
+          "rss_bytes": 7626752
+        },
+        {
+          "pid": 24468,
+          "name": "autowork-api.exe",
+          "rss_bytes": 81096704
+        },
+        {
+          "pid": 16392,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 19148800
+        },
+        {
+          "pid": 21716,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 40771584
+        },
+        {
+          "pid": 20116,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 254140416
+        },
+        {
+          "pid": 14648,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 20537344
+        },
+        {
+          "pid": 1940,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 129269760
+        }
+      ]
+    },
+    {
+      "rss_sum_bytes": 706662400,
+      "cpu_one_core_percent": 110.35668556214324,
+      "processes": [
+        {
+          "pid": 14748,
+          "name": "autowork-desktop.exe",
+          "rss_bytes": 28758016
+        },
+        {
+          "pid": 23896,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 113369088
+        },
+        {
+          "pid": 23936,
+          "name": "autowork-api.exe",
+          "rss_bytes": 8966144
+        },
+        {
+          "pid": 16864,
+          "name": "conhost.exe",
+          "rss_bytes": 7626752
+        },
+        {
+          "pid": 24468,
+          "name": "autowork-api.exe",
+          "rss_bytes": 81100800
+        },
+        {
+          "pid": 16392,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 19148800
+        },
+        {
+          "pid": 21716,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 40771584
+        },
+        {
+          "pid": 20116,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 252547072
+        },
+        {
+          "pid": 14648,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 20537344
+        },
+        {
+          "pid": 1940,
+          "name": "msedgewebview2.exe",
+          "rss_bytes": 133836800
+        }
+      ]
+    }
+  ]
+}

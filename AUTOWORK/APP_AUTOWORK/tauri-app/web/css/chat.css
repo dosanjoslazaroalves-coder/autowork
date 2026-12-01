@@ -1,0 +1,39 @@
+.conversation{min-width:0;min-height:420px;display:grid;grid-template-rows:auto auto minmax(150px,1fr) auto;overflow:hidden;max-height:100%}
+.conversation-heading{display:flex;align-items:center;justify-content:space-between;gap:.7rem;padding:1.1rem 1.3rem;border-bottom:1px solid #383838}
+.conversation-heading h2{font-size:1.05rem;line-height:1.5;max-width:35rem}
+.conversation-heading .button-row{flex-wrap:nowrap}
+.conversation-heading button{background:transparent;border:0;font-size:1.15rem}
+.messages{overflow:auto;min-height:0;padding:1.5rem 1.5rem .7rem;scrollbar-color:#555 #0a0a0a;overflow-anchor:none}
+.message{display:grid;grid-template-columns:2.2rem minmax(0,1fr);gap:.8rem;margin:0 0 1.8rem;content-visibility:auto;contain-intrinsic-size:auto 120px}
+.message-avatar{font:.55rem JetBrains Mono,monospace;border:1px solid #555;border-radius:.6rem;display:grid;place-items:center;align-self:start;height:2.2rem;background:#171717;color:#fff}
+.message.user .message-avatar{background:#d9d9d9;color:#141414}
+.message-meta{display:flex;align-items:center;justify-content:space-between;gap:1rem;font-size:.7rem;color:#a6a6a6;margin:.15rem 0 .65rem}
+.message-meta>span{font:500 .65rem JetBrains Mono,monospace;letter-spacing:.1em}
+.message-text{font-size:1.125rem;line-height:1.75;overflow-wrap:anywhere;color:#d9d9d9;white-space:normal}
+.message.user .message-text{color:#fff}
+.message-actions{margin-top:.5rem}
+.message-actions button,.message-status button{font-size:.75rem;min-height:2.75rem;background:transparent;color:#a6a6a6;border-color:transparent;padding:.4rem .5rem}
+.message-status{margin-top:.6rem;font-size:.8rem;color:#d9d9d9}
+.empty-messages{height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;gap:.6rem;color:#a6a6a6}
+.empty-messages strong{font:500 1.6rem Space Grotesk,sans-serif;color:#fff}
+.empty-messages>span:first-child{font-size:2rem;color:#d9d9d9;margin-bottom:.6rem}
+.empty-messages p{font-size:1rem;max-width:22rem;margin:0}
+.composer-wrap{padding:.6rem 1rem .7rem;background:#0a0a0ac9;min-width:0}
+.composer{background:#141414;border:1px solid #555;border-radius:.9rem;padding:.6rem .7rem}
+.composer:focus-within{border-color:#aaa;box-shadow:0 0 0 1px #a6a6a620}
+.composer textarea{border:0;background:transparent;padding:.35rem .25rem;min-height:2.4rem;max-height:6.5rem;resize:none;font-size:1.05rem;outline-offset:0}
+.composer-tools{display:flex;align-items:center;justify-content:space-between;gap:.4rem}
+.composer-tools .button-row{flex-wrap:nowrap}
+.composer-tools button{background:transparent;border:0;font-size:.85rem;padding:.4rem .55rem}
+.composer-tools .send{background:linear-gradient(135deg,#fff,#bfbfbf);color:#000;font-size:1.3rem;width:2.75rem;padding:.3rem}
+.composer-tools button[aria-pressed=true]{background:#d9d9d9;color:#000}
+.char-count{font:.6rem JetBrains Mono,monospace;color:#a6a6a6}
+.composer-wrap>p{font-size:.65rem;text-align:center;margin:.5rem 0;color:#a6a6a6}
+.privacy-note{line-height:1.4}
+.attachments{display:flex;gap:.5rem;overflow:auto;padding-bottom:.6rem}
+.attachment-chip{display:flex;align-items:center;gap:.5rem;padding:.35rem .6rem;border:1px solid #555;background:#141414;border-radius:.5rem;font-size:.8rem;flex:none;max-width:100%}
+.attachment-chip span{overflow-wrap:anywhere}
+.attachment-chip img{width:2.5rem;height:2.5rem;object-fit:cover;border-radius:.3rem}
+.attachment-chip button{border:0;background:transparent}
+.text-button{border:0;background:transparent;text-decoration:underline;font-size:.8rem}
+

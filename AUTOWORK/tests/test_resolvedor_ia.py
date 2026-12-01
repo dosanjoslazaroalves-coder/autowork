@@ -1,4 +1,4 @@
-"""Testes unitários e de integração para o Resolvedor IA Local (Ollama)."""
+"""Testes do resolvedor operacional."""
 from __future__ import annotations
 
 import unittest
@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 from interpretador import interpretar
 from sistema_toke.resolvedor_ia import (
-    _chamar_ollama,
+    _chamar_groq,
     _extrair_json,
     _validar_intencao,
     interpretar_com_ia,
@@ -118,44 +118,30 @@ class TestExtrairJson(unittest.TestCase):
         self.assertIsNone(_extrair_json(""))
 
 
-class TestResilienciaFalhasOllama(unittest.TestCase):
-    """Testa se o AUTOWORK continua operando quando o Ollama falha."""
+class TestResilienciaFalhasGroq(unittest.TestCase):
+    """Testa se o AUTOWORK continua operando quando o GroqCloud falha."""
 
-    @patch("requests.post")
-    def test_ollama_desligado_connection_error(self, mock_post):
-        import requests
-        mock_post.side_effect = requests.exceptions.ConnectionError("Connection refused")
+    @patch("providers.groq_client.gerar")
+    def test_indisponibilidade(self, gerar):
+        from providers.exceptions import ProviderError
+        gerar.side_effect = ProviderError("indisponível")
+        self.assertIsNone(interpretar_com_ia("esconde as janelas"))
 
-        res = interpretar_com_ia("esconde as janelas")
-        self.assertIsNone(res)
+    @patch("providers.groq_client.gerar")
+    def test_timeout(self, gerar):
+        from providers.exceptions import ProviderError
+        gerar.side_effect = ProviderError("timeout")
+        self.assertIsNone(interpretar_com_ia("esconde as janelas"))
 
-    @patch("requests.post")
-    def test_ollama_timeout(self, mock_post):
-        import requests
-        mock_post.side_effect = requests.exceptions.Timeout("Read timed out")
+    @patch("providers.groq_client.gerar")
+    def test_erro_http(self, gerar):
+        from providers.exceptions import ProviderError
+        gerar.side_effect = ProviderError("HTTP")
+        self.assertIsNone(interpretar_com_ia("esconde as janelas"))
 
-        res = interpretar_com_ia("esconde as janelas")
-        self.assertIsNone(res)
-
-    @patch("requests.post")
-    def test_ollama_http_error(self, mock_post):
-        import requests
-        resp_mock = MagicMock()
-        resp_mock.status_code = 500
-        mock_post.side_effect = requests.exceptions.HTTPError(response=resp_mock)
-
-        res = interpretar_com_ia("esconde as janelas")
-        self.assertIsNone(res)
-
-    @patch("requests.post")
-    def test_resposta_nao_json(self, mock_post):
-        resp_mock = MagicMock()
-        resp_mock.status_code = 200
-        resp_mock.json.return_value = {"response": "desculpe, não sei o que fazer"}
-        mock_post.return_value = resp_mock
-
-        res = interpretar_com_ia("esconde as janelas")
-        self.assertIsNone(res)
+    @patch("providers.groq_client.gerar", return_value="resposta inválida")
+    def test_resposta_nao_json(self, gerar):
+        self.assertIsNone(interpretar_com_ia("esconde as janelas"))
 
 
 class TestIntegracaoPipelineComandos(unittest.TestCase):
@@ -200,7 +186,7 @@ class TestIntegracaoPipelineComandos(unittest.TestCase):
         for frase in variacoes:
             res = interpretar(frase)
             self.assertIsNotNone(res)
-            # Se o Ollama estiver ativo, deve ser comando; se inativo, fallback para conversa
+            # Se o GroqCloud estiver ativo, deve ser comando; se inativo, fallback para conversa
             self.assertIn(res.get("tipo"), ("comando", "conversa"))
             if res.get("tipo") == "comando":
                 self.assertIn(

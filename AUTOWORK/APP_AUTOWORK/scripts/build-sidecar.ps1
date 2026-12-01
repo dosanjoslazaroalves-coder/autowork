@@ -16,7 +16,7 @@ if (-not (Test-Path -LiteralPath $python)) {
 
 $env:PYTHONUTF8 = "1"
 $env:PYTHONIOENCODING = "utf-8"
-& $python -c "import PyInstaller, fastapi, uvicorn, speech_recognition, pyaudio, psutil, pyautogui, requests, tzdata, kokoro, misaki, torch, numpy, scipy, sounddevice, phonemizer, espeakng_loader; print('Dependências do sidecar verificadas.')"
+& $python -c "import PyInstaller, fastapi, uvicorn, speech_recognition, pyaudio, psutil, pyautogui, requests, tzdata, piper, onnxruntime, numpy, sounddevice, pypdf, openpyxl, PIL, defusedxml.ElementTree; print('Dependências do sidecar verificadas.')"
 if ($LASTEXITCODE -ne 0) { throw "Dependências incompletas no ambiente '$python'. Instale os requirements do núcleo e PyInstaller nesse ambiente." }
 
 $dataPath = Join-Path $corePath "modules\dados"
@@ -27,18 +27,16 @@ if (-not (Test-Path -LiteralPath (Join-Path $dataPath "paises_capitais.json"))) 
 $distPath = Join-Path $appRoot "python"
 New-Item -ItemType Directory -Force -Path $distPath | Out-Null
 $buildArguments = @(
-  "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile", "--console",
+  "-m", "PyInstaller", "--noconfirm", "--onedir", "--console",
   "--name", "autowork-api", "--distpath", $distPath,
   "--workpath", (Join-Path $appRoot ".tmp\autowork-api-build"),
   "--specpath", (Join-Path $appRoot ".tmp\autowork-api-spec"),
   "--paths", $corePath,
   "--paths", $distPath,
   "--add-data", "$dataPath;modules/dados",
+  "--add-data", "$(Join-Path $appRoot 'packaging');packaging",
   "--collect-data", "tzdata",
   "--collect-data", "speech_recognition",
-  "--collect-data", "kokoro",
-  "--collect-data", "espeakng_loader",
-  "--collect-data", "language_tags",
   "--copy-metadata", "fastapi",
   "--copy-metadata", "uvicorn",
   "--hidden-import", "core.servico_api",
@@ -61,15 +59,34 @@ $buildArguments = @(
   "--collect-submodules", "modules.clima",
   "--collect-submodules", "modules.localizacao",
   "--collect-submodules", "conversa",
-  "--collect-submodules", "kokoro",
-  "--collect-submodules", "misaki",
-  "--collect-submodules", "phonemizer",
-  "--collect-submodules", "espeakng_loader",
+  "--collect-data", "piper",
+  "--collect-binaries", "piper",
+  "--hidden-import", "piper.voice",
+  "--exclude-module", "piper.train",
+  "--exclude-module", "torch",
+  "--exclude-module", "tensorflow",
+  "--exclude-module", "transformers",
+  "--exclude-module", "pytest",
+  "--collect-data", "onnxruntime",
+  "--collect-binaries", "onnxruntime",
+  "--collect-submodules", "providers",
+  "--add-data", "$(Join-Path $corePath 'models\piper');models/piper",
   (Join-Path $distPath "api.py")
 )
-& $python @buildArguments
-if ($LASTEXITCODE -ne 0) { throw "Falha ao gerar o sidecar FastAPI/Core com PyInstaller." }
-if (-not (Test-Path -LiteralPath (Join-Path $distPath "autowork-api.exe"))) {
+& $python (Join-Path $PSScriptRoot 'collect-licenses.py')
+if ($LASTEXITCODE -ne 0) { throw 'Falha ao coletar avisos de dependências.' }
+$buildLog = Join-Path $appRoot '.tmp\sidecar-v050-build.log'
+$previousErrorPreference = $ErrorActionPreference
+try {
+  # Windows PowerShell wraps native stderr (including INFO) as ErrorRecord.
+  # The actual build exit code, not the logging stream, decides success.
+  $ErrorActionPreference = 'Continue'
+  & $python @buildArguments *> $buildLog
+  $buildExitCode = $LASTEXITCODE
+}
+finally { $ErrorActionPreference = $previousErrorPreference }
+if ($buildExitCode -ne 0) { Get-Content -LiteralPath $buildLog -Tail 50; throw "Falha ao gerar o sidecar FastAPI/Core com PyInstaller." }
+if (-not (Test-Path -LiteralPath (Join-Path $distPath "autowork-api\autowork-api.exe"))) {
   throw "PyInstaller não produziu o sidecar esperado."
 }
-Write-Host "Sidecar criado em $(Join-Path $distPath 'autowork-api.exe')"
+Write-Host "Sidecar em diretório criado em $(Join-Path $distPath 'autowork-api\autowork-api.exe'). Log: $buildLog"

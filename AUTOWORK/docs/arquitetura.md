@@ -1,3 +1,5 @@
+> **Documento histórico parcialmente desatualizado:** para configuração e limitações atuais, consulte [migração de IA](migracao-ia.md).
+
 # Arquitetura
 
 O AUTOWORK atual tem uma arquitetura modular, mas nao formalmente separada em pacotes instalaveis. O ponto de entrada principal e `app.py`, que instancia servicos de audio, reconhecimento e orquestracao, e opcionalmente conecta a interface HUD.

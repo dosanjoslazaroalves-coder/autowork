@@ -1,98 +1,32 @@
-# AUTOWORK Desktop 0.3.1
+# AUTOWORK 0.5.0 — Neural Core Edition
 
-Interface Windows em Electron e TypeScript para o núcleo Python existente do
-AUTOWORK. ORB, partículas, HUD, temas e controles continuam na interface;
-comandos de texto e status usam a integração real.
+Aplicação desktop em Tauri 2, Rust, HTML/CSS/JavaScript ES Modules, WebGL e Canvas. O núcleo Python preserva SpeechRecognition, Piper Faber, interpretação operacional GroqCloud e conversa Gemini conforme configuração existente.
 
-```text
-renderer → preload/IPC → Electron → FastAPI em 127.0.0.1:47100
-         → AutoworkService → core.servico_api.ServicoApi
-         → Orquestrador → interpretador/parser/resolvedor/dispatcher/executor
-```
+## Executar e empacotar
 
-O renderer não interpreta comandos. `app.py` permanece como entrada de terminal,
-voz e depuração, usando o mesmo núcleo. O canal de texto do desktop não inicia
-microfone nem TTS; controles visuais de voz não substituem o fluxo de voz do
-núcleo. As funções que usam Ollama continuam dependendo do serviço/modelo
-configurado no núcleo; nenhuma resposta é simulada quando ele está indisponível.
+Na raiz do núcleo, use o ambiente `.venv` e `requirements.txt`. A aplicação desktop fica integralmente em APP_AUTOWORK.
 
-## Desenvolvimento
+- Desenvolvimento: `powershell -NoProfile -ExecutionPolicy Bypass -File APP_AUTOWORK/tauri-app/scripts/run-tauri.ps1 -Mode dev`.
+- Instalador: o mesmo script com `-Mode build` gera o sidecar em diretório e executa o CLI oficial Tauri/NSIS.
+- Testes: `.venv/Scripts/python.exe -m pytest tests APP_AUTOWORK/python -q` e scripts de validação em `APP_AUTOWORK/scripts/`.
+- Artefatos finais: `APP_AUTOWORK/releases/v0.5.0/`. O instalador e instruções para usuários estão na [versão v0.5.0 no GitHub](https://github.com/dosanjoslazaroalves-coder/autowork/releases/tag/v0.5.0).
 
-Requisitos de desenvolvimento: Windows, Node.js, pnpm e o ambiente Python do
-núcleo em `../Chat/AUTOWORK/.venv`. Para outros locais, defina
-`AUTOWORK_CORE_PATH` e, se necessário, `PYTHON_EXECUTABLE`.
+Não é necessário VS Code, Python global ou terminal para usar a cópia instalada. WebView2 é provisionado pelo instalador quando ausente. Provedores externos não são habilitados automaticamente.
 
-```powershell
-pnpm install --frozen-lockfile
-& '..\Chat\AUTOWORK\.venv\Scripts\python.exe' -m pip install -r '..\Chat\AUTOWORK\requirements.txt'
-& '..\Chat\AUTOWORK\.venv\Scripts\python.exe' -m pip install -r python/requirements.txt pyinstaller pytest httpx
-pnpm run typecheck
-pnpm run test:api
-pnpm start
-```
+## Dados e segurança
 
-O Electron inicia a API automaticamente, ou reutiliza uma API AUTOWORK local
-compatível. `pnpm start:api` inicia somente a ponte usando o Python do núcleo.
-Os três endpoints são `GET /health`, `GET /api/status` e `POST /api/command`
-com corpo `{ "texto": "que horas são" }`.
+Rust gera um token de sessão, inicia um único núcleo e mantém o segredo fora do JavaScript. O servidor recusa autenticação ausente e acessos de páginas web. Contratos e ações IPC são limitados a uma lista explícita. As automações continuam no executor oficial.
 
-Para continuar no terminal:
+Conversas, memórias, configurações, anexos e idempotência ficam no diretório de dados do aplicativo, fora dos fontes. `AUTOWORK_STATE_DIR` permite um perfil separado para diagnóstico. O histórico Tauri anterior é importado sem apagar sua origem. Resultados incertos nunca são repetidos automaticamente.
 
-```powershell
-Set-Location '..\Chat\AUTOWORK'
-& '.\.venv\Scripts\python.exe' app.py --texto
-```
+Anexos: texto/código UTF-8, PDF textual, XLSX com valores; imagens são armazenadas/miniaturizadas, sem prometer análise visual. Extração limitada, macros e executáveis recusados. Envio ao Gemini requer consentimento por solicitação. Memórias só entram no contexto externo quando autorizadas individualmente.
 
-Esse caminho mantém os logs e o pipeline original. Dependências de voz/TTS
-opcionais continuam documentadas no núcleo e não são exigidas para comandos de
-texto do desktop.
+## Documentação e evidências
 
-## Build e instalador Windows
+- `docs/MISSION_V050.md`: todos os requisitos e continuidade.
+- `docs/mission07/FUNCTIONAL_AUDIT.md`: matriz do núcleo.
+- `docs/mission07/FINAL_REPORT.md`: resultado, testes, instalador e limitações.
+- `docs/DESIGN_SYSTEM_V050.md`: referências e regras visuais.
+- `packaging/LICENSING.md`: licenças e atribuição da voz verificada por SHA-256.
 
-```powershell
-pnpm run build:sidecar
-pnpm run typecheck
-pnpm run dist:dir
-pnpm run dist
-```
-
-`build:sidecar` usa o `.venv` do núcleo ou `PYTHON_EXECUTABLE` explicitamente
-selecionado. O PyInstaller produz `python/autowork-api.exe`, incluindo o runtime
-Python, a ponte FastAPI, o núcleo importado diretamente do projeto original,
-dados de localidades e fusos horários. Não é necessário Python global, pip ou
-venv na máquina do usuário final.
-
-`dist:dir` gera `release/win-unpacked`. `dist` gera o instalador NSIS
-`release/AUTOWORK-Setup-0.3.1.exe` e copia o mesmo arquivo para a raiz do projeto:
-
-```text
-APP_AUTOWORK/AUTOWORK-Setup-0.3.1.exe
-```
-
-O executável portátil já suportado pelo projeto também continua sendo gerado
-em `release/AUTOWORK-Portable-0.3.1.exe`.
-
-Os scripts de distribuição falham se o sidecar estiver ausente e conferem sua
-inclusão em `resources/autowork/autowork-api.exe`. A versão instalada não usa o
-checkout Python de desenvolvimento.
-
-O instalador assistido instala `AUTOWORK.exe`, cria o atalho `AUTOWORK` na Área
-de Trabalho pelo mecanismo padrão NSIS e uma entrada no Menu Iniciar. A opção
-de criação da Área de Trabalho é `always`, incluindo atualização. O nome e o
-ícone do atalho correspondem ao aplicativo instalado. Não há caminho de Área
-de Trabalho específico de usuário.
-
-O ícone oficial existente `build/icon.svg` é renderizado pelo Electron em seis
-tamanhos (16 a 256 pixels) durante o build, produzindo `build/icon.ico` e o
-recurso de janela `dist/icon.ico`. O desenho original é preservado.
-
-## Validação e limites
-
-Consulte [docs/local-api.md](docs/local-api.md) para testes HTTP, UTF-8, processo
-local e validação do sidecar. Um build concluído não comprova instalação nem
-atalho: essas verificações precisam ser executadas e registradas no relatório
-da entrega. O instalador local não possui assinatura digital de distribuição.
-
-O workflow de CI existente precisa receber acesso ao repositório/checkout real
-do núcleo, além de instalar seus requirements, antes de produzir este sidecar.
-O processo de build local acima usa os dois projetos existentes.
+Os fontes históricos de Electron foram preservados, mas não são usados pelo manifesto ativo, pela aplicação Tauri nem pelo empacotamento.

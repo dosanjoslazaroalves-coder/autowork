@@ -12,7 +12,7 @@ WAKE_WORD = "work"
 _VARIANTES = frozenset({ "work", "auto-work", "auto"})
 
 
-def detectar(texto: Optional[str]) -> Tuple[bool, str]:
+def detectar(texto: Optional[str], palavra: Optional[str] = None) -> Tuple[bool, str]:
     """Verifica se wake word está presente no texto.
 
     Returns:
@@ -24,16 +24,12 @@ def detectar(texto: Optional[str]) -> Tuple[bool, str]:
 
     texto_lower = texto.lower().strip()
 
-    for variante in _VARIANTES:
-        if variante in texto_lower:
-            # Remove todas as variantes do texto
-            padrao = r"\b(?:" + "|".join(re.escape(v) for v in _VARIANTES) + r")\b"
-            comando = re.sub(padrao, "", texto_lower)
-            # Também tenta sem word-boundary para variantes com hífen
-            for v in _VARIANTES:
-                comando = comando.replace(v, "")
-            comando = re.sub(r"\s+", " ", comando).strip(" ,.")
-            logger.info("Wake word detectada. Comando extraído: %r", comando)
-            return True, comando
+    variantes = {palavra.casefold().strip()} if palavra else {*_VARIANTES, "autowork", "auto work"}
+    padrao = r"(?<!\w)(?:" + "|".join(re.escape(v) for v in sorted(variantes, key=len, reverse=True)) + r")(?!\w)"
+    if re.search(padrao, texto_lower):
+        comando = re.sub(padrao, "", texto_lower)
+        comando = re.sub(r"\s+", " ", comando).strip(" ,.")
+        logger.info("Wake word detectada. Comando extraído: %r", comando)
+        return True, comando
 
     return False, ""

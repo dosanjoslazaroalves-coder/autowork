@@ -36,7 +36,31 @@ class AutoworkService:
         self._core_path = Path(configured_path).resolve() if configured_path else _default_core_path()
         self._core = None
         self._lock = RLock()
+        self._operation_lock = RLock()
         self._tts_enabled = os.environ.get("AUTOWORK_TTS_ENABLED", "1").lower() not in {"0", "false", "off", "no"}
+        self.desktop = None
+
+    def configure_desktop(self, store):
+        self.desktop = store
+        if self._core:
+            self._configure_core(self._core)
+
+    def _configure_core(self, core):
+        from audio_control import VoiceSettings, apply_settings
+        from desktop_catalog import allowed_intention
+        store = self.desktop
+        if store.record_event not in core._ouvinte.sinks:
+            core._ouvinte.sinks.append(store.record_event)
+
+        def configure(orchestrator):
+            orchestrator.capability_policy = lambda intention: allowed_intention(store, intention)
+            value = VoiceSettings(**store.get_setting("voice", {"tts_enabled": self._tts_enabled}))
+            apply_settings(core, value)
+        core.configure_orchestrator = configure
+        if core._orquestrador:
+            configure(core._orquestrador)
+        import dispatcher
+        dispatcher._obter_chatbot().context_provider = store.conversation_context
 
     def health(self) -> dict[str, Any]:
         return {"status": "ok", "service": "AUTOWORK", "protocol": 1,
@@ -57,24 +81,48 @@ class AutoworkService:
             return {**base, "autowork": "offline", "core": "offline",
                     "state": "ERRO", "ready": False, "error": str(exc)}
 
-    def command(self, texto: str) -> dict[str, Any]:
-        LOGGER.info("[AutoworkService] encaminhando comando ao núcleo real: %r", texto)
+    def events_since(self, cursor: int) -> dict[str, Any]:
         try:
-            result = self._load_core().processar_comando(texto)
+            return self._load_core().events_since(cursor)
         except Exception:
-            LOGGER.exception("[AutoworkService] Falha ao processar comando")
-            raise
+            LOGGER.exception("Falha ao consultar o diário de eventos do núcleo")
+            return {"version": 1, "cursor": cursor, "dropped": 0, "events": []}
+
+    def command(self, texto: str, request_id: str | None = None) -> dict[str, Any]:
+        LOGGER.info("[AutoworkService] encaminhando comando ao núcleo real: %r", texto)
+        with self._operation_lock:
+            if self.busy:
+                raise ValueError("O núcleo está ocupado com voz ou síntese; encerre essa atividade antes do comando textual.")
+            try:
+                result = self._load_core().processar_comando(texto, request_id=request_id)
+            except Exception:
+                LOGGER.exception("[AutoworkService] Falha ao processar comando")
+                raise
         LOGGER.info("[AutoworkService] resultado status=%s acao=%s estado=%s",
                     result.get("status"), result.get("acao"), result.get("estado"))
         return result
 
     def start_voice(self) -> dict[str, Any]:
         """Inicia a captura/STT real do mesmo orquestrador do terminal."""
-        return self._load_core().start_voice()
+        with self._operation_lock:
+            if self.busy and not self.voice_running:
+                raise ValueError("O núcleo está ocupado; tente ativar a voz novamente após a resposta.")
+            return self._load_core().start_voice()
 
     def stop_voice(self) -> dict[str, Any]:
         """Solicita o encerramento da escuta real do núcleo."""
-        return self._load_core().stop_voice()
+        with self._operation_lock:
+            return self._load_core().stop_voice()
+
+    @property
+    def busy(self) -> bool:
+        """Report incompatible voice/TTS activity before reserving a text command."""
+        core = self._core
+        if core is None:
+            return False
+        voice_running = bool(getattr(core, "voice_running", False))
+        tts_thread = getattr(core, "_tts_thread", None)
+        return voice_running or bool(tts_thread and tts_thread.is_alive())
 
     def handle(self, action: str, payload: object | None = None) -> object:
         if action == "ping":
@@ -110,6 +158,8 @@ class AutoworkService:
                     tts_enabled=self._tts_enabled,
                     tts_async=True,
                 )
+                if self.desktop:
+                    self._configure_core(self._core)
                 LOGGER.info("[AutoworkService] Núcleo real carregado: %s (frozen=%s)", modulo.__file__,
                             bool(getattr(sys, "frozen", False)))
                 return self._core

@@ -14,9 +14,11 @@ Política de voz validada aqui:
     - conversa / informação / erro: fala exatamente UMA vez.
 """
 
+import pytest
 import os
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -26,20 +28,25 @@ import fala
 import audio.tts
 import sistema_toke.executor
 
-def _limpar_modulo_fala():
-    fala.falas_reproduzidas = []
-    audio.tts.falar = lambda texto: fala.falas_reproduzidas.append(texto)
-    sistema_toke.executor.executar = lambda acao, **parametros: {
-        "status": "sucesso",
-        "acao": acao,
-        "mensagem": "Comando '%s' executado (simulado)." % acao,
-        "parametros": dict(parametros),
-    }
-
-_limpar_modulo_fala()
-
-
+@pytest.mark.usefixtures("clima_simulado")
 class TestIntegracaoFluxo(unittest.TestCase):
+    def setUp(self):
+        self.falas_reproduzidas = []
+        self.fala_patch = patch.object(audio.tts, "falar", side_effect=self.falas_reproduzidas.append)
+        self.executor_patch = patch.object(sistema_toke.executor, "executar", side_effect=lambda acao, **parametros: {
+            "status": "sucesso", "acao": acao, "mensagem": "Comando '%s' executado (simulado)." % acao,
+            "parametros": dict(parametros),
+        })
+        self.localizacao_patch = patch("dispatcher.localizar_usuario", return_value={
+            "sucesso": True, "acao": "consultar_localizacao", "mensagem": "Você está em São Paulo.", "dados": {}})
+        self.localizacao_patch.start()
+        self.addCleanup(self.localizacao_patch.stop)
+        self.fala_patch.start()
+        self.executor_patch.start()
+        self.addCleanup(self.fala_patch.stop)
+        self.addCleanup(self.executor_patch.stop)
+        fala.falas_reproduzidas = self.falas_reproduzidas
+
 
     def _processar(self, texto):
         fala.falas_reproduzidas.clear()

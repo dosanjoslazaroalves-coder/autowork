@@ -6,7 +6,8 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from typing import Any, Mapping
 
-from conversa.ollama import OLLAMA_MODEL, OLLAMA_URL
+from providers import groq_client
+from providers.exceptions import ProviderError
 
 try:
     import requests
@@ -152,132 +153,16 @@ def _comando_natural(texto: str) -> dict[str, Any] | None:
 class InterpretadorComplexo:
 
     def __init__(self, modelo, url):
-        modelo = OLLAMA_MODEL
-        url = OLLAMA_URL
+        modelo = "openai/gpt-oss-120b"
+        url = groq_client.BASE_URL
 
         self.modelo = modelo
         self.url = url
 
     def interpretar(self, texto):
-        if requests is None:
-            raise RuntimeError("A dependência requests é necessária para o interpretador Ollama.")
-
-        prompt = f"""
-        Você é o Interpretador de Comandos e Chatbot do AUTOWORK.
-
-        Objetivo:
-        Diferenciar comandos normais de conversas ou de perguntas de apresentação do projeto e assim enviar para os módulos
-        citados: normalizador.py e chatbot.py.
-
-        Regras:
-        - Retorne somente JSON válido.
-        - Não escreva texto fora do JSON.
-        - Use somente os comandos fornecidos.
-        - Nunca invente comandos.
-        - Se não souber identificar, use tipo "desconhecido".
-        - Não execute comandos.
-        - Responda em português.
-
-        Formato obrigatório:
-
-        {{
-            "tipo": "comando | conversa | apresentação |  desconhecido ",
-            "acao": "",
-            "parametros": {{}},
-            "confianca": 0.0,
-            "fala": ""
-        }}
-
-        Comandos disponíveis:
-
-        Exemplo de comando:
-
-        Usuário: usa palavras com (faça, abra, inicie ou fecha...)
-
-        Resposta:
-
-        {{
-            "tipo": "comando",
-            "acao": "normalizado.py",
-            "parametros": {{
-                "texto_original": "{texto}"
-            }},
-            "confianca": 0.99,
-            "fala": "Abrindo o Chrome."
-        }}
-
-        Exemplo de conversa:
-
-        Usuário:
-
-        "Você sabe como abrir o Chrome?"
-
-        Resposta:
-
-        {{
-            "tipo": "conversa",
-            "acao": "chatbot.py",
-            "parametros": {{}},
-            "confianca": 0.97,
-            "fala": "Sim. Posso explicar como abrir o Chrome."
-        }}
-        Exemplo de pergunta de apresentação:
-
-        Usuário:
-
-        "Quem você?"
-
-        Resposta:
-
-        {{
-            "tipo": "apresentação",
-            "acao": "chatbot.py",
-            "parametros": {{}},
-            "confianca": 0.97,
-            "fala": "Eu sou um assistente."
-        }}
-
-        Mensagem do usuário: {texto}
-        """
-
-        dados = {
-            "model": self.modelo,
-            "prompt": prompt,
-            "stream": False,
-            "think": False,
-        }
-
-        try:
-
-            resposta = requests.post(
-                self.url,
-                json=dados,
-                timeout=60
-            )
-
-            resposta.raise_for_status()
-
-            resultado = resposta.json()
-
-            return resultado
-
-        except requests.exceptions.ConnectionError:
-            print("Erro: não foi possível conectar ao Ollama.")
-
-        except requests.exceptions.Timeout:
-            print("Erro: o Ollama demorou muito para responder.")
-
-        except requests.exceptions.HTTPError as erro:
-            print(f"Erro HTTP: {erro}")
-
-        except requests.exceptions.RequestException as erro:
-            print(f"Erro na requisição: {erro}")
-
-        except json.JSONDecodeError:
-            print("Erro: a resposta do Ollama não é um JSON válido.")
-
-        except Exception as erro:
-            print(f"Erro inesperado: {erro}")
+        # Usa o mesmo contrato validado do pipeline operacional.
+        from sistema_toke.resolvedor_ia import interpretar_com_ia
+        return interpretar_com_ia(texto)
 
 
 def interpretar(texto: Any, contexto: Mapping[str, Any] | None = None) -> dict[str, Any] | None:
@@ -317,6 +202,18 @@ def interpretar(texto: Any, contexto: Mapping[str, Any] | None = None) -> dict[s
             "texto_filtrado": texto_filtrado,
         }
 
+    # Segurança: preserva o sentido da fala original antes de qualquer parser.
+    original_seguro = _sem_acentos(texto_original)
+    pergunta_como = re.search(r"\b(?:como (?:eu )?(?:faco|abro|fecho|posso|funciona)|(?:explic|ensin|significa))", original_seguro)
+    hipotetico = re.search(r"\b(?:estava pensando|pensei em|se eu|caso eu|suponha)\b", original_seguro)
+    negacao = re.search(r"\b(?:nao|nunca|jamais|cancele|cancela|esquece|esqueca)\b", original_seguro)
+    if pergunta_como or hipotetico:
+        return _intencao("chat", {"texto_original": texto_original}, tipo="conversa")
+    if negacao:
+        return {"tipo": "desconhecido", "acao": None, "parametros": {"texto_original": texto_original},
+                "confianca": 0.0, "falar": True,
+                "mensagem": "Não executei a solicitação. Pode esclarecer o que deseja fazer?"}
+
     texto_comando, agendamento = _extrair_agendamento(texto_filtrado)
     frase = re.sub(r"[?!.,;:]+", "", " ".join(texto_comando.lower().split()))
 
@@ -331,7 +228,8 @@ def interpretar(texto: Any, contexto: Mapping[str, Any] | None = None) -> dict[s
             re.IGNORECASE,
         )
     )
-    natural = None if pergunta_explicativa else _comando_natural(texto_comando)
+    from sist_comd_complex import detectar_comando_complexo
+    natural = None if pergunta_explicativa or detectar_comando_complexo(texto_comando) else _comando_natural(texto_comando)
     if natural is not None:
         if agendamento:
             natural["agendamento"] = agendamento
@@ -542,7 +440,7 @@ def interpretar(texto: Any, contexto: Mapping[str, Any] | None = None) -> dict[s
     ):
         return _intencao("apresentar", {"texto_original": texto_original}, tipo="apresentacao")
 
-    # 5. Fallback com IA Local (Ollama) para comandos em linguagem natural
+    # 5. Fallback com GroqCloud para comandos em linguagem natural
     #    Acionado somente quando o sistema determinístico não identificou o comando.
     #    Perguntas de conversa ("você sabe...", "o que significa...", "quem é...", etc.)
     #    seguem diretamente para a conversa.

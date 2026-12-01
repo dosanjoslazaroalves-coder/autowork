@@ -1,0 +1,15 @@
+{
+  "connection": "Núcleo disponível",
+  "state": "AGUARDANDO COMANDO",
+  "fps": "60 FPS",
+  "rtt": "9.1 ms",
+  "pid": "5112",
+  "transcript": 6,
+  "waitAndCommandMs": 8541,
+  "maxAudioLevel": 0.24368281662464145,
+  "ttsFinalState": "IDLE",
+  "voice": {
+    "started": true,
+    "stopped": true
+  }
+}

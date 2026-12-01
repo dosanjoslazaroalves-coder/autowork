@@ -1,8 +1,10 @@
+import pytest
 import unittest
 from unittest.mock import patch
 from interpretador import interpretar
 from dispatcher import dispatch
 
+@pytest.mark.usefixtures("clima_simulado")
 class TestFluxo(unittest.TestCase):
     def test_clima_hoje(self):
         intencao = interpretar("como está o clima de campinas")

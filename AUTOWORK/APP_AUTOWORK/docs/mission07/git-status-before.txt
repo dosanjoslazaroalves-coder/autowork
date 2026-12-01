@@ -1,0 +1,66 @@
+## master...origin/master
+ M .gitignore
+ M APP_AUTOWORK/README.md
+ M APP_AUTOWORK/python/api.py
+ M APP_AUTOWORK/python/service.py
+ M APP_AUTOWORK/python/test_api.py
+ M APP_AUTOWORK/scripts/build-sidecar.ps1
+ M app.py
+ M apresent.py
+ M audio/tts.py
+ M autowork.spec
+ M configui.py
+ M conversa/chatbot.py
+ D conversa/ollama.py
+ M core/servico_api.py
+ M docs/README.md
+ M docs/arquitetura.md
+ M docs/configuracao.md
+ M docs/dependencias.md
+ M docs/desenvolvimento.md
+ M docs/estrutura-projeto.md
+ M docs/fluxo-execucao.md
+ M docs/modulos.md
+ M docs/testes.md
+ M interpretador.py
+ M metricas.py
+ M requirements.txt
+ M rodar_metricas.py
+ M sist_comd_complex/interpretador_complex.py
+ M sistema_toke/catalogo/catalogo_app.py
+ M sistema_toke/resolvedor_ia.py
+ M tests/test_assistente_semantico.py
+ M tests/test_comandos_complexos.py
+ M tests/test_fluxo.py
+ M tests/test_integracao_fluxo.py
+ M tests/test_resolvedor_ia.py
+ M tests/test_tts.py
+ M tests/test_tudo.py
+?? .env.example
+?? .tools/
+?? APP_AUTOWORK/docs/ARCHITECTURE.md
+?? APP_AUTOWORK/docs/COMMUNICATION.md
+?? APP_AUTOWORK/docs/CONTRIBUTING.md
+?? APP_AUTOWORK/docs/DEVELOPMENT.md
+?? APP_AUTOWORK/docs/MISSION_V050.md
+?? APP_AUTOWORK/docs/PERFORMANCE.md
+?? APP_AUTOWORK/docs/SECURITY.md
+?? APP_AUTOWORK/docs/mission06/
+?? APP_AUTOWORK/releases/
+?? APP_AUTOWORK/scripts/collect-release.ps1
+?? APP_AUTOWORK/scripts/measure-desktop.py
+?? APP_AUTOWORK/scripts/verify-desktop-ui.cjs
+?? APP_AUTOWORK/scripts/verify-local-api.py
+?? APP_AUTOWORK/scripts/verify-tauri-runtime.cjs
+?? APP_AUTOWORK/tauri-app/
+?? RELATORIO_RECUPERACAO_AUTOWORK.md
+?? audio/config_tts.py
+?? diagnostico_autowork.ps1
+?? docs/migracao-ia.md
+?? docs/piper-tts.md
+?? iniciar_autowork.ps1
+?? models/
+?? providers/
+?? tests/conftest.py
+?? tests/test_intencionalidade_avancada.py
+?? tests/test_providers.py

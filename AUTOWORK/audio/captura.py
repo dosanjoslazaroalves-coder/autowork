@@ -5,6 +5,7 @@ import logging
 import math
 import struct
 import time
+import threading
 from typing import Callable, Optional
 
 import speech_recognition as sr
@@ -28,17 +29,24 @@ def _rms(dados: bytes) -> float:
 class _StreamComNiveis:
     """Proxy do stream do microfone que mede o nível de cada bloco lido."""
 
-    def __init__(self, stream, on_nivel: OnNivelCallback) -> None:
+    def __init__(self, stream, on_nivel: OnNivelCallback, cancel=None) -> None:
         self._stream = stream
         self._on_nivel = on_nivel
+        self._cancel = cancel
 
     def read(self, num_frames: int) -> bytes:
+        if self._cancel is not None and self._cancel.is_set():
+            raise _CapturaCancelada()
         dados = self._stream.read(num_frames)
         try:
             self._on_nivel(_rms(dados))
         except Exception:
             logger.debug("Erro ao reportar nível de áudio.", exc_info=True)
         return dados
+
+
+class _CapturaCancelada(Exception):
+    """Cooperative stop at a PCM block boundary; never closes a foreign stream."""
 
 
 class _FonteComNiveis(sr.AudioSource):
@@ -48,9 +56,10 @@ class _FonteComNiveis(sr.AudioSource):
     lidos e devolvidos ao Recognizer, que continua dono da detecção de fala.
     """
 
-    def __init__(self, fonte: sr.AudioSource, on_nivel: OnNivelCallback) -> None:
+    def __init__(self, fonte: sr.AudioSource, on_nivel: OnNivelCallback, cancel=None) -> None:
         self._fonte = fonte
         self._on_nivel = on_nivel
+        self._cancel = cancel
         self.SAMPLE_RATE = fonte.SAMPLE_RATE
         self.SAMPLE_WIDTH = fonte.SAMPLE_WIDTH
         self.CHUNK = fonte.CHUNK
@@ -58,7 +67,7 @@ class _FonteComNiveis(sr.AudioSource):
 
     def __enter__(self) -> "_FonteComNiveis":
         self._fonte.__enter__()
-        self.stream = _StreamComNiveis(self._fonte.stream, self._on_nivel)
+        self.stream = _StreamComNiveis(self._fonte.stream, self._on_nivel, self._cancel)
         return self
 
     def __exit__(self, *exc_info) -> bool:
@@ -78,10 +87,13 @@ class _MedidorFala:
         self._recognizer = recognizer
         self._t0 = time.perf_counter()
         self.inicio: Optional[float] = None
+        self.ultimo_bloco_fala: Optional[float] = None
 
     def bloco(self, rms: float) -> None:
-        if self.inicio is None and rms > self._recognizer.energy_threshold:
-            self.inicio = time.perf_counter()
+        if rms > self._recognizer.energy_threshold:
+            self.ultimo_bloco_fala = time.perf_counter()
+            if self.inicio is None:
+                self.inicio = self.ultimo_bloco_fala
 
 
 class ServicoCaptura:
@@ -104,6 +116,7 @@ class ServicoCaptura:
         operation_timeout: Optional[float] = 8.0,
         listen_timeout: Optional[float] = None,
         phrase_time_limit: Optional[float] = 10.0,
+        device_index: Optional[int] = None,
     ) -> None:
         if non_speaking_duration > pause_threshold:
             raise ValueError(
@@ -124,11 +137,14 @@ class ServicoCaptura:
         self.recognizer.operation_timeout = operation_timeout
         self.listen_timeout = listen_timeout
         self.phrase_time_limit = phrase_time_limit
+        self.device_index = device_index
+        self.cancel_event = threading.Event()
+        self.ultima_metrica = {}
         self._microfone: Optional[sr.Microphone] = None
 
     def _obter_microfone(self) -> sr.Microphone:
         if self._microfone is None:
-            self._microfone = sr.Microphone()
+            self._microfone = sr.Microphone(device_index=self.device_index, chunk_size=512)
         return self._microfone
 
     def calibrar(self, duration: float = 1.0) -> None:
@@ -175,12 +191,14 @@ class ServicoCaptura:
 
         t0 = time.perf_counter()
         try:
-            with _FonteComNiveis(self._obter_microfone(), ao_bloco) as fonte:
+            with _FonteComNiveis(self._obter_microfone(), ao_bloco, self.cancel_event) as fonte:
                 audio = self.recognizer.listen(
                     fonte,
                     timeout=self.listen_timeout,
                     phrase_time_limit=self.phrase_time_limit,
                 )
+        except _CapturaCancelada:
+            return None
         except sr.WaitTimeoutError:
             logger.info(
                 "[VOICE] nenhuma fala em %.1fs de escuta — reiniciando ciclo.",
@@ -189,6 +207,11 @@ class ServicoCaptura:
             return None
 
         total = time.perf_counter() - t0
+        self.ultima_metrica = {"capture_ms": total * 1000,
+                              "speech_start_ms": (medidor.inicio - t0) * 1000 if medidor.inicio else None,
+                              "capture_end_monotonic": time.perf_counter(),
+                              "last_speech_monotonic": medidor.ultimo_bloco_fala,
+                              "speech_end_estimate": "last PCM block above energy threshold"}
         if medidor.inicio is not None:
             espera = medidor.inicio - t0
             logger.info("[VOICE] início da fala detectado após %.2fs", espera)

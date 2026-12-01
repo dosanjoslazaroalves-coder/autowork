@@ -120,15 +120,13 @@ def _medir_imports_pipeline(ram: m.RegistroRAM, etapas: m.MedidorEtapas) -> None
 
 
 def _tentar_interpretador(texto: str) -> tuple[Optional[float], Optional[str]]:
-    """Mede InterpretadorComplexo se Ollama responder. Não faz parte do pipeline vivo."""
+    """Mede InterpretadorComplexo se GroqCloud responder. Não faz parte do pipeline vivo."""
     try:
         from interpretador import InterpretadorComplexo
     except Exception as exc:
         return None, f"interpretador.py não importou: {exc}"
 
-    from conversa.ollama import OLLAMA_MODEL, OLLAMA_URL
-
-    interp = InterpretadorComplexo(OLLAMA_MODEL, OLLAMA_URL)
+    interp = InterpretadorComplexo(None, None)
     t0 = m.agora_ns()
     try:
         resultado = interp.interpretar(texto)
@@ -261,7 +259,7 @@ def _rodar_uma(
         if aviso:
             notas.append(aviso)
         else:
-            notas.append("Interpretador medido via HTTP Ollama (latência de rede/modelo).")
+            notas.append("Interpretador medido via HTTP GroqCloud (latência de rede/modelo).")
 
     etapas.parar_total()
     ram.capturar("final")
@@ -352,7 +350,7 @@ def _parse_args() -> argparse.Namespace:
     p.add_argument(
         "--interpretador",
         action="store_true",
-        help="Tenta medir interpretador.py (Ollama). Fora do pipeline de fala.py.",
+        help="Tenta medir interpretador.py (GroqCloud). Fora do pipeline de fala.py.",
     )
     p.add_argument(
         "--timeit",

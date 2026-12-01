@@ -1,0 +1,45 @@
+{
+  "kind": "real audio operations; synthetic STT reference; no human speech test",
+  "providers": "Groq/Gemini disabled",
+  "microphone": {
+    "duration_ms": 1626.5592999989167,
+    "peak_rms": 0.0019138031467249685,
+    "mean_rms": 7.706862898481386e-05,
+    "blocks": 86,
+    "note": "Teste local de entrada; nenhuma transcrição ou transmissão externa.",
+    "passed": true
+  },
+  "piper_playback": {
+    "passed": true,
+    "carregamento_s": 2.2784157000132836,
+    "sintese_s": 5.99202200002037,
+    "reproducao_s": 3.0676990999490954,
+    "audio_s": 3.2740136054421765,
+    "primeiro_bloco_s": 8.166646199999377,
+    "inicio_reproducao_s": 8.167578799999319,
+    "ram_inicial_bytes": 59879424,
+    "ram_max_amostrada_bytes": 215367680,
+    "total_s": 12.161691000044812,
+    "cpu_percent_um_nucleo": 89.54860800163293,
+    "rtf_sintese": 1.8301762674596793,
+    "peak_rms": 0.36422985792160034,
+    "amplitude_callbacks_per_second": 20.93572434702358
+  },
+  "stt_synthetic": {
+    "reference": "abrir calculadora",
+    "transcript": "abrir calculadora",
+    "elapsed_ms": 1522.3470000200905,
+    "audio_seconds": 1.3931972789115645,
+    "passed": true,
+    "wer": 0.0,
+    "warning": "Single synthesized reference; not human recognition accuracy or a representative WER benchmark."
+  },
+  "safe_voice_command": {
+    "input": "synthetic Piper PCM replay, real recognizer, real executor",
+    "status": "sucesso",
+    "action": "abrir_app",
+    "confirmed": true,
+    "final_state": "IDLE",
+    "passed": true
+  }
+}

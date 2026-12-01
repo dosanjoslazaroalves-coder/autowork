@@ -69,6 +69,7 @@ class Orquestrador:
         self._on_estado = on_estado or (lambda e: None)
         self._ouvinte = ouvinte
         self._rodando = False
+        self._stop_requested = False
         self._lock_processamento = threading.RLock()
         from core.agendador import Agendador
         from core.contexto_execucao import ContextoExecucao
@@ -85,6 +86,11 @@ class Orquestrador:
         # Controle de escuta REPOUSO/ATIVO
         self._modo_ativo = False       # True = aceita comandos sem wake word
         self._ativo_ate: float = 0.0   # time.monotonic() do fim da janela
+        self.wake_word = None
+        self.push_to_talk = False
+        self.tts_enabled = True
+        self.capability_policy = None
+        self.ultima_metrica = {}
 
     @property
     def personalidade(self) -> Personalidade:
@@ -154,6 +160,8 @@ class Orquestrador:
         """Loop principal do assistente."""
         from interface.terminal import mostrar_status, mostrar_banner
 
+        if self._stop_requested:
+            return
         mostrar_banner()
         saudacao = self._personalidade.saudar()
         mostrar_status(f"AUTOWORK online! {saudacao}")
@@ -190,6 +198,8 @@ class Orquestrador:
 
     def _falar_resposta(self, mensagem: str) -> bool:
         """Fala a mensagem emitindo níveis reais e aplicando características da personalidade."""
+        if not self.tts_enabled:
+            return True
         import audio.tts as tts
 
         config_fala = self._personalidade.configurar_fala(mensagem)
@@ -220,6 +230,9 @@ class Orquestrador:
         # 1. Captura (None = ninguém falou no tempo limite da escuta)
         self._set_estado(Estado.OUVINDO)
         audio = self._capturar_com_ou_sem_niveis()
+        if self._stop_requested:
+            self._set_estado(Estado.IDLE)
+            return
         if audio is None:
             self._set_estado(Estado.IDLE)
             return
@@ -227,6 +240,12 @@ class Orquestrador:
         # 2. Transcrição
         self._set_estado(Estado.TRANSCREVENDO)
         texto = self._stt.transcrever(audio)
+        capture_metrics = getattr(self._captura, "ultima_metrica", {})
+        if capture_metrics.get("last_speech_monotonic"):
+            capture_metrics["speech_end_to_transcript_ms"] = (time.perf_counter() - capture_metrics["last_speech_monotonic"]) * 1000
+        if self._stop_requested:
+            self._set_estado(Estado.IDLE)
+            return
         if texto is None:
             erro_stt = getattr(self._stt, "ultimo_erro", None)
             if erro_stt:
@@ -243,7 +262,9 @@ class Orquestrador:
 
         # 3. Wake word / Controle de escuta
         self._set_estado(Estado.DETECTANDO_WAKE)
-        detectado, comando = wake_word.detectar(texto)
+        detectado, comando = wake_word.detectar(texto, self.wake_word) if self.wake_word else wake_word.detectar(texto)
+        if self.push_to_talk:
+            detectado, comando = True, texto
 
         if detectado:
             # Wake word presente — (re)ativa a janela de 3 minutos
@@ -292,6 +313,8 @@ class Orquestrador:
         elif status in STATUS_ERRO:
             self._set_estado(Estado.ERRO)
         self._set_estado(Estado.IDLE)
+        if self.push_to_talk:
+            self._rodando = False
 
     def processar_comando(self, texto: str) -> Dict[str, Any]:
         """Interpreta e executa um comando de texto (sem áudio).
@@ -299,6 +322,7 @@ class Orquestrador:
         Este método pode ser chamado diretamente para testes,
         sem depender de captura de áudio real.
         """
+        inicio_total = time.perf_counter()
         logger.info("[Orquestrador] processando comando: %r", texto)
         controle = self._processar_controle_tarefa(texto)
         if controle is not None:
@@ -307,6 +331,7 @@ class Orquestrador:
             self._personalidade.emocao.transitar(EstadoEmocional.PROCESSANDO)
             with self._personalidade.feedback.monitorar(self._ao_feedback_espera):
                 resultado = self._executar_processamento(texto)
+            self.ultima_metrica["processing_total_ms"] = (time.perf_counter() - inicio_total) * 1000
 
             status = resultado.get("status", "")
             if status == "sucesso":
@@ -332,6 +357,10 @@ class Orquestrador:
         inicio_interpretacao = time.perf_counter()
         self.eventos.publish("ASSISTANT_UNDERSTANDING", texto=texto)
         intencao = interpretar(texto, contexto=self.contexto_execucao.snapshot())
+        self.ultima_metrica = {"interpretation_ms": (time.perf_counter() - inicio_interpretacao) * 1000}
+        if self.capability_policy and not self.capability_policy(intencao):
+            return {"status": "falha", "acao": intencao.get("acao"), "confirmado": False,
+                    "executado": False, "mensagem": "Esta funcionalidade está desativada em Plugins.", "falar": True}
         logger.info(
             "[PERF] interpretação concluída em %.1f ms",
             (time.perf_counter() - inicio_interpretacao) * 1000,
@@ -495,6 +524,10 @@ class Orquestrador:
         plano.pop("agendamento", None)
 
         def executar_depois() -> None:
+            if self.capability_policy and not self.capability_policy(plano):
+                self._notificar_ouvinte("ao_resposta", {"status": "falha", "executado": False,
+                    "confirmado": False, "mensagem": "Agendamento não executado: funcionalidade desativada em Plugins."})
+                return
             self.eventos.publish("ASSISTANT_EXECUTING", agendamento=True, texto=texto)
             if plano.get("tipo") == "comando" and plano.get("acao"):
                 from sistema_toke.executor import executar
@@ -531,6 +564,7 @@ class Orquestrador:
     def parar(self) -> None:
         """Sinaliza encerramento do loop."""
         self._rodando = False
+        self._stop_requested = True
 
     def enfileirar_comando(self, texto: str, prioridade: int = 20) -> str:
         """Entrada não bloqueante para consumidores interativos.

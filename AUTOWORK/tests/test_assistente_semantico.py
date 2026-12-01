@@ -48,7 +48,7 @@ class TestAssistenteSemantico(unittest.TestCase):
         resultado = interpretar("fecha ele", contexto={"app_atual": "Visual Studio Code"})
         self.assertEqual(resultado["acao"], "fechar_janela")
 
-    @patch("sistema_toke.resolvedor_ia._chamar_ollama")
+    @patch("sistema_toke.resolvedor_ia._chamar_groq")
     def test_resolvedor_ia_restringe_a_catalogo(self, chamar):
         chamar.return_value = json.dumps({
             "intencao": "abrir_app",

@@ -1,3 +1,5 @@
+> **Documento histórico parcialmente desatualizado:** para configuração e limitações atuais, consulte [migração de IA](migracao-ia.md).
+
 # AUTOWORK - Documentacao Tecnica
 
 AUTOWORK e um assistente local para computador, escrito em Python, com foco em comandos por voz e texto. O codigo atual combina captura de audio, reconhecimento de fala, deteccao de wake word, interpretacao de intencoes, execucao de comandos locais, consultas informativas, conversa por IA, apresentacao por IA e uma interface HUD em terminal.
