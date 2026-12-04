@@ -9,21 +9,33 @@ class VoiceSettings(BaseModel):
     device_index: int | None = Field(default=None, ge=0, le=4096)
     energy_threshold: int = Field(default=200, ge=50, le=5000)
     dynamic_energy_threshold: bool = True
-    pause_threshold: float = Field(default=0.9, ge=0.5, le=2)
+    pause_threshold: float = Field(default=5.0, ge=0.5, le=5)
     phrase_threshold: float = Field(default=0.3, ge=0.1, le=1)
     non_speaking_duration: float = Field(default=0.4, ge=0.1, le=1)
     timeout: float = Field(default=1.0, ge=0.5, le=5)
-    phrase_time_limit: float = Field(default=45, ge=15, le=120)
+    phrase_time_limit: float = Field(default=300, ge=15, le=300)
     operation_timeout: float = Field(default=8, ge=3, le=30)
     wake_word: str = Field(default="work", min_length=2, max_length=32, pattern=r"^[\wÀ-ÿ -]+$")
     push_to_talk: bool = False
     tts_enabled: bool = True
+    capture_profile_version: int = Field(default=1, ge=1, le=1)
 
     @model_validator(mode="after")
     def validate_pause(self):
         if self.non_speaking_duration > self.pause_threshold:
             raise ValueError("Silêncio anterior/posterior deve ser menor que a pausa de término.")
         return self
+
+
+def stored_settings(store, tts_enabled=True):
+    """Atualiza somente os defaults legados persistidos; preserva ajustes pessoais."""
+    data = dict(store.get_setting("voice", {"tts_enabled": tts_enabled}))
+    if "capture_profile_version" not in data:
+        if data.get("pause_threshold") == 0.9:
+            data["pause_threshold"] = 5.0
+        if data.get("phrase_time_limit") == 45:
+            data["phrase_time_limit"] = 300
+    return VoiceSettings(**data)
 
 
 def devices():

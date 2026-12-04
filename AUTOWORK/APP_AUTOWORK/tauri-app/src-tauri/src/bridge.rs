@@ -429,6 +429,11 @@ pub async fn desktop_request(
             .map_err(|_| "ID inválido".into())
     };
     let (method, path, data) = match action.as_str() {
+        "routines" => (Method::GET, "/api/routines".into(), None),
+        "routine.save" => (Method::POST, "/api/routines".into(), Some(body.clone())),
+        "routine.plan" => (Method::POST, "/api/routines/plan".into(), Some(body.clone())),
+        "routine.change" => (Method::POST, "/api/routines/change".into(), Some(body.clone())),
+        "routine.alias" => (Method::POST, "/api/routines/alias".into(), Some(body.clone())),
         "desktop" => (Method::GET, "/api/desktop".into(), None),
         "conversations" => {
             // reqwest encodes the search rather than interpolating an untrusted path.

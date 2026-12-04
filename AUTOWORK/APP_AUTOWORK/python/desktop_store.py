@@ -241,7 +241,7 @@ class DesktopStore:
         recent = self.messages(limit=24)
         # The current user message is added by Chatbot.enviar exactly once.
         history = [{"role": m["role"], "content": m["text"]} for m in recent
-                   if m["request_id"] != rid and m["status"] not in {"pending", "unknown"}]
+                   if m["request_id"] != rid and m["status"] in {"sucesso", "completed"}]
         memory = [m["content"] for m in self.memories() if m["use_external"]]
         selected = self.request_attachments.get(rid, {})
         attached = [self.attachment(a) for a in selected.get("ids", [])]

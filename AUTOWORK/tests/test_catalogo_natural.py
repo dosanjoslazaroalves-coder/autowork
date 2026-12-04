@@ -99,7 +99,7 @@ class TestFrasesNaturaisJanelaSistema(unittest.TestCase):
         self.assertEqual(_acao("trocar de janela"), "alternar_janelas")
 
     def test_minimizar_maximizar(self):
-        self.assertEqual(_acao("minimiza essa janela"), "restaurar_ou_minimizar_janela")
+        self.assertEqual(_acao("minimiza essa janela"), "minimizar_janela")
         self.assertEqual(_acao("maximiza essa janela"), "maximizar_janela")
 
     def test_bloquear(self):

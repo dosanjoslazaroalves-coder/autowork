@@ -69,6 +69,8 @@ def registrar_comandos_padrao() -> None:
     registrar("abrir_site", abrir_site)
     Janela().registrar_no_executor(registrar)
     AtalhoNav().registrar_no_executor(registrar)
+    from sistema_toke.gerenciador_janelas import registrar_acoes
+    registrar_acoes(registrar)
 
     logger.info(
         "Executor: registro padrão inicializado com %d ação(ns).",

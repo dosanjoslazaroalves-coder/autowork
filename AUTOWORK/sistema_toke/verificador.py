@@ -152,6 +152,32 @@ def janela_parece_navegador(janela: Optional[JanelaInfo]) -> bool:
     return any(palavra in titulo for palavra in PALAVRAS_NAVEGADOR)
 
 
+def verificar_operacao_janela(backend, janela, acao, rect=None, timeout=1.2):
+    """Confirma o mesmo alvo; falha de acesso nunca equivale a fechamento."""
+    fim = time.monotonic() + timeout
+    depois = None
+    while True:
+        try:
+            depois = backend.consultar(janela.hwnd)
+            mesma = depois is not None and depois.identidade == janela.identidade
+            if acao == "fechar_janela":
+                ok = backend.existe(janela.hwnd) is False
+            elif not mesma:
+                ok = False
+            elif rect is not None:
+                ok = all(abs(a-b) <= 8 for a, b in zip(depois.rect, rect))
+            elif acao == "focar_janela":
+                ativa = backend.ativa()
+                ok = ativa is not None and ativa.identidade == janela.identidade
+            else:
+                ok = depois.estado == {"minimizar_janela": "minimizada", "maximizar_janela": "maximizada", "restaurar_janela": "normal"}[acao]
+            if ok or time.monotonic() >= fim:
+                return ok, depois
+        except Exception:
+            return False, depois
+        time.sleep(0.04)
+
+
 def verificar_fechamento_janela(hwnd_alvo: int, timeout_ms: int = 800) -> Optional[bool]:
     """True se o HWND deixou de existir; False se ainda existe; None se não observável."""
     user32 = _obter_user32()

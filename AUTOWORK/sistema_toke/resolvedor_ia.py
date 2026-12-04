@@ -241,13 +241,16 @@ def _validar_intencao(dados: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
     # ── 1. Atalhos do sistema e navegador ─────────────────────────
     if intencao in CATALOGO_ATALHOS:
+        from sistema_toke.intencoes_interface import ACOES_JANELA
+        alvo = dados.get("alvo")
+        parametros = {"alvo": alvo.strip()} if intencao in ACOES_JANELA and isinstance(alvo, str) and alvo.strip() else {}
         logger.info(
             "Resolvedor IA: intenção '%s' validada (atalho).", intencao
         )
         return {
             "tipo": "comando",
             "acao": intencao,
-            "parametros": {},
+            "parametros": parametros,
             "confianca": 0.85,
             "fala": "",
             "falar": False,

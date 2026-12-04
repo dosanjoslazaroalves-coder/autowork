@@ -13,6 +13,7 @@ const stateActivity: Record<AutoworkRenderer.OrbState, string> = {
   idle: "Aguardando comando",
   listening: "Microfone visual ativado",
   processing: "Sinais em processamento",
+  transcribing: "Convertendo fala em texto",
   speaking: "Resposta visual em andamento",
   executing: "Demonstração em execução",
   success: "Demonstração concluída",
@@ -23,6 +24,7 @@ const stateActivityTime: Record<AutoworkRenderer.OrbState, string> = {
   idle: "Agora",
   listening: "Neste momento",
   processing: "Agora",
+  transcribing: "Agora",
   speaking: "Agora",
   executing: "Agora",
   success: "Agora há pouco",
@@ -48,8 +50,8 @@ let unsubscribeConnection: (() => void) | undefined;
 // This map only represents states reported by the Python core.
 const coreVisualStates: Record<string, AutoworkRenderer.OrbState> = {
   INICIALIZANDO: "processing", IDLE: "idle", OUVINDO: "listening",
-  TRANSCREVENDO: "processing", DETECTANDO_WAKE: "listening", PROCESSANDO: "processing",
-  EXECUTANDO: "executing", FALANDO: "speaking", SUCESSO: "success", ERRO: "error", ENCERRANDO: "processing"
+  TRANSCREVENDO: "transcribing", DETECTANDO_WAKE: "processing", PROCESSANDO: "processing",
+  IDENTIFICANDO_JANELA: "processing", RECONHECENDO_INTERFACE: "processing", LENDO_CONTEUDO: "processing", VERIFICANDO_RESULTADO: "executing", EXECUTANDO: "executing", FALANDO: "speaking", SUCESSO: "success", ERRO: "error", ENCERRANDO: "processing"
 };
 
 function syncCommandControls(): void {
@@ -143,7 +145,7 @@ async function loadAutoworkStatus(): Promise<void> {
     const failed = Boolean(status.error) || status.core === "offline";
     const voiceRunning = Boolean(status.voice_running);
     coreReady = online && ready && !failed;
-    coreBusy = coreReady && ["PROCESSANDO", "EXECUTANDO", "FALANDO", "OUVINDO", "TRANSCREVENDO", "DETECTANDO_WAKE"].includes(state);
+    coreBusy = coreReady && ["IDENTIFICANDO_JANELA", "RECONHECENDO_INTERFACE", "LENDO_CONTEUDO", "VERIFICANDO_RESULTADO", "PROCESSANDO", "EXECUTANDO", "FALANDO", "OUVINDO", "TRANSCREVENDO", "DETECTANDO_WAKE"].includes(state);
     if (store.getState().micEnabled !== voiceRunning) store.update({ micEnabled: voiceRunning });
     const transcript = document.querySelector<HTMLElement>("#voice-transcript");
     if (transcript && status.last_transcript) transcript.textContent = `"${status.last_transcript}"`;

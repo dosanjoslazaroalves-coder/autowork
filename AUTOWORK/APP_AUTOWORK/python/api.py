@@ -7,6 +7,17 @@ import os
 import json
 import sqlite3
 import sys
+if "--diagnostico-chatbot" in sys.argv:
+    if not getattr(sys, "frozen", False):
+        from pathlib import Path
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from providers.diagnostico_chatbot import diagnosticar
+    print(json.dumps(diagnosticar(), ensure_ascii=True))
+    raise SystemExit(0)
+if "--autowork-uia-worker" in sys.argv:
+    from sistema_toke.leitor_interface import main_worker
+    main_worker()
+    raise SystemExit(0)
 import threading
 import time
 from hashlib import sha256
@@ -213,6 +224,8 @@ def shutdown_voice() -> None:
     """Libera o microfone antes de o sidecar terminar."""
     try:
         service.stop_voice()
+        if service._core and service._core._orquestrador and service._core._orquestrador.agenda_local:
+            service._core._orquestrador.agenda_local.stop.set()
     except Exception:
         LOGGER.exception("[FastAPI] Falha ao encerrar o ciclo de voz")
 
@@ -444,6 +457,11 @@ def main() -> None:
         raise RuntimeError("Defina AUTOWORK_SESSION_TOKEN antes de iniciar a API local.")
     if not os.environ.get("AUTOWORK_STATE_DIR"):
         raise RuntimeError("Defina AUTOWORK_STATE_DIR para preservar os dados e impedir núcleos duplicados.")
+    # Carregue o núcleo e extensões nativas na thread principal, antes de
+    # anunciar prontidão HTTP. O primeiro comando não deve pagar esse custo
+    # nem inicializar bibliotecas nativas em um worker concorrente.
+    startup = service.status()
+    LOGGER.info("Núcleo inicializado: ready=%s state=%s", startup.get("ready"), startup.get("state"))
     LOGGER.info("[FastAPI] iniciando executável=%s cwd=%s PID=%s host=%s porta=%s owner=%s",
                 sys.executable, os.getcwd(), os.getpid(), settings.host, settings.port,
                 os.environ.get("AUTOWORK_PARENT_PID", "manual"))
@@ -461,4 +479,6 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    import multiprocessing
+    multiprocessing.freeze_support()
     main()

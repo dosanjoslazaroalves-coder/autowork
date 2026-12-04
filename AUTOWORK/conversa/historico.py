@@ -8,7 +8,7 @@ class HistoricoConversa:
     """Mantém as mensagens recentes sem criar persistência nova."""
 
     def __init__(self, max_history: int = 20) -> None:
-        self.max_history = max(1, int(max_history))
+        self.max_history = max(2, int(max_history))
         self._mensagens: list[dict[str, str]] = []
 
     @property
@@ -27,6 +27,9 @@ class HistoricoConversa:
         if len(self._mensagens) > 1 and self._mensagens[-1]["role"] == "user":
             self._mensagens.pop()
 
+    def restaurar(self, mensagens) -> None:
+        self._mensagens = [dict(m) for m in mensagens]
+
     def _limitar(self) -> None:
         if not self._mensagens:
             return
@@ -34,5 +37,7 @@ class HistoricoConversa:
         recentes = self._mensagens[1:]
         if len(recentes) > self.max_history:
             recentes = recentes[-self.max_history :]
+        while recentes and recentes[0]["role"] != "user":
+            recentes.pop(0)
         self._mensagens = [sistema, *recentes]
 

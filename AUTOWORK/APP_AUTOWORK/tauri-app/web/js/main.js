@@ -1,3 +1,4 @@
+import './routines.js';
 import {startGraphics} from './graphics.js';
 import {api,invoke,subscribe} from './bridge.js';
 import {$,node,button,notice,download} from './dom.js';
@@ -6,8 +7,8 @@ import {attachmentsUI} from './attachments-ui.js';
 import {pagesUI} from './pages.js';
 import {settingsUI,matchesShortcut} from './settings.js';
 
-const titles={home:'Central',history:'Histórico',memory:'Memória',productivity:'Automações',capabilities:'Funcionalidades',plugins:'Plugins',settings:'Configurações',diagnostics:'Diagnóstico'};
-const operations={INICIALIZANDO:['STARTING','Iniciando o núcleo'],IDLE:['IDLE','Pronto para seu próximo passo'],OUVINDO:['LISTENING','Ouvindo o microfone'],TRANSCREVENDO:['TRANSCRIBING','Transcrevendo sua frase'],DETECTANDO_WAKE:['THINKING','Verificando ativação'],PROCESSANDO:['THINKING','Interpretando sua solicitação'],EXECUTANDO:['EXECUTING','Executando pelo núcleo'],FALANDO:['SPEAKING','Reproduzindo resposta com Piper'],SUCESSO:['SUCCESS','Resultado confirmado'],ERRO:['ERROR','A operação encontrou uma falha'],ENCERRANDO:['IDLE','Escuta encerrada']};
+const titles={routines:'Rotinas e agenda',home:'Central',history:'Histórico',memory:'Memória',productivity:'Automações',capabilities:'Funcionalidades',plugins:'Plugins',settings:'Configurações',diagnostics:'Diagnóstico'};
+const operations={INICIALIZANDO:['STARTING','Iniciando o núcleo'],IDLE:['IDLE','Pronto para seu próximo passo'],OUVINDO:['LISTENING','Ouvindo o microfone'],TRANSCREVENDO:['TRANSCRIBING','Transcrevendo sua frase'],DETECTANDO_WAKE:['THINKING','Verificando ativação'],PROCESSANDO:['THINKING','Interpretando sua solicitação'],IDENTIFICANDO_JANELA:['THINKING','Identificando janela'],RECONHECENDO_INTERFACE:['THINKING','Reconhecendo interface'],LENDO_CONTEUDO:['THINKING','Lendo conteúdo'],VERIFICANDO_RESULTADO:['EXECUTING','Verificando resultado'],EXECUTANDO:['EXECUTING','Executando pelo núcleo'],FALANDO:['SPEAKING','Reproduzindo resposta com Piper'],SUCESSO:['SUCCESS','Resultado confirmado'],ERRO:['ERROR','A operação encontrou uma falha'],ENCERRANDO:['IDLE','Escuta encerrada']};
 const state={connection:'initializing',core:null,desktop:null,messages:[],busy:false,voiceRunning:false,page:'home',eventKeys:new Set(),dropped:0};
 const quick=new URLSearchParams(location.search).get('quick')==='1';document.body.classList.toggle('quick',quick);
 const graphics=startGraphics(value=>{$('#diag-fps').textContent=`${value} FPS · ${value?(1000/value).toFixed(1):'—'} ms/quadro`;});
@@ -45,7 +46,7 @@ function connection(update){
   for(const selector of ['#connection-dot','#sidebar-dot'])$(selector).classList.toggle('ready',update.state==='ready');
   if(update.state!=='ready')graphics.setLevel(0);
   operation(state.core?.state);setControls();
-  if(update.state==='ready'&&previous!=='ready')void reload().catch(notice);
+  if(update.state==='ready'&&previous!=='ready'){$('#message-hint').textContent='Enter para enviar · Shift + Enter para nova linha';notice('');void reload().catch(notice);}
 }
 function snapshot(value,rtt){
   if(!value||typeof value!=='object')return;

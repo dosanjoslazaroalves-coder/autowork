@@ -8,7 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from audio_control import VoiceSettings, apply_settings, devices, test_input
+from audio_control import VoiceSettings, stored_settings, apply_settings, devices, test_input
 from attachments import store_attachment
 from desktop_catalog import PLUGINS, SUGGESTIONS, catalog
 
@@ -52,6 +52,35 @@ class ImportMessages(Contract):
 def make_router(service, store, operation_gate):
     router = APIRouter(prefix="/api")
 
+    def agenda():
+        return service._load_core()._obter_orquestrador().agenda_local
+
+    @router.get('/routines')
+    def routines():
+        return {'items': agenda().list(), 'aliases': agenda().aliases()}
+
+    @router.post('/routines')
+    def save_routine(value: dict):
+        return agenda().save(**value)
+
+    @router.post('/routines/plan')
+    def plan_routine(value: dict):
+        from core.acoes_locais import planejar
+        text=str(value.get('text',''))
+        from core.agenda_local import horario
+        due,command=horario(text)
+        action=planejar(command,agenda().aliases())
+        return agenda().save(command,[action] if action else [{'kind':'command','text':command}],due.isoformat() if due else None)
+
+    @router.post('/routines/change')
+    def change_routine(value: dict):
+        return agenda().update(value['id'],value['operation'])
+
+    @router.post('/routines/alias')
+    def save_alias(value: dict):
+        agenda().alias(**value)
+        return {'saved': True}
+
     def idle():
         if service.busy:
             raise HTTPException(409, "Aguarde o processamento e desative o microfone antes de alterar a sessão ou suas configurações.")
@@ -70,14 +99,16 @@ def make_router(service, store, operation_gate):
 
     @router.get("/desktop")
     def desktop():
-        return {"version": "0.5.0", "protocol": 1, "active_conversation": store.active_id,
+        from providers.diagnostico_chatbot import diagnosticar
+        gemini = diagnosticar()
+        return {"version": "0.5.2", "protocol": 1, "active_conversation": store.active_id,
                 "conversations": store.conversations(limit=100), "messages": store.messages(),
                 "favorites": store.favorites(), "attachments": store.attachments(),
                 "suggestions": SUGGESTIONS, "plugins": catalog(store),
-                "voice_settings": VoiceSettings(**store.get_setting("voice", {"tts_enabled": service._tts_enabled})).model_dump(),
-                "providers": {"groq_configured": bool(os.getenv("GROQ_API_KEY")),
-                              "gemini_eligible": os.getenv("AUTOWORK_GEMINI_ELEGIVEL", "").lower() == "true",
-                              "gemini_configured": bool(os.getenv("GEMINI_API_KEY"))}}
+                "voice_settings": stored_settings(store, service._tts_enabled).model_dump(),
+                "providers": {"groq_configured": bool(os.getenv("CHAVE_API_INTERPRETADOR")),
+                              "gemini_eligible": gemini.get("habilitado", False),
+                              "gemini_configured": gemini.get("chave_presente", False)}}
 
     @router.get("/conversations")
     def conversations(search: str = Query(default="", max_length=200), offset: int = Query(default=0, ge=0)):
@@ -193,7 +224,7 @@ def make_router(service, store, operation_gate):
         idle()
         try:
             result = test_input(service._load_core(), calibrate=True)
-            settings = VoiceSettings(**store.get_setting("voice", {}))
+            settings = stored_settings(store)
             settings.energy_threshold = min(5000, max(50, round(result["energy_threshold"])))
             store.set_setting("voice", settings.model_dump())
             return result

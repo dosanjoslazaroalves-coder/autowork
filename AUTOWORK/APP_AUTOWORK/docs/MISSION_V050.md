@@ -4,7 +4,7 @@ Iniciada em 2026-12-01. Não declarar conclusão integral sem validação operac
 
 ## Preservação e baseline
 
-Checkout: `C:/Users/dosan/Documents/autowork/AUTOWORK`. Muitas alterações preexistentes, registradas em mission07/git-status-before.txt. Inicialmente não havia autorização para publicar; em 2026-12-01 o usuário autorizou commit, tag v0.5.0 e envio ao repositório GitHub especificado. Versão de entrada Tauri/Cargo: 0.4.0; API: 0.3.1.
+Checkout: `<checkout>/AUTOWORK`. Muitas alterações preexistentes, registradas em mission07/git-status-before.txt. Inicialmente não havia autorização para publicar; em 2026-12-01 o usuário autorizou commit, tag v0.5.0 e envio ao repositório GitHub especificado. Versão de entrada Tauri/Cargo: 0.4.0; API: 0.3.1.
 
 Baseline antes das modificações: núcleo 326 testes + 74 subtestes aprovados (9,00 s; 2 avisos); API 17 testes aprovados (4,24 s; 4 avisos). Serena e RTK não constam nas ferramentas disponíveis; leitura direcionada, AST e rg usados, sem alegar análise semântica por Serena.
 

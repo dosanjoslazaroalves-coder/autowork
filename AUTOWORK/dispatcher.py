@@ -57,7 +57,7 @@ def _conversar(mensagem: str) -> dict[str, Any]:
     except Exception as exc:
         resposta = {"tipo": "conversa", "mensagem": "", "sucesso": False}
         import logging
-        logging.getLogger(__name__).error(f"Erro no módulo de conversa: {exc}")
+        logging.getLogger(__name__).error("Erro no módulo de conversa: %s", type(exc).__name__)
 
     if not resposta.get("mensagem"):
         return {
@@ -75,6 +75,7 @@ def _conversar(mensagem: str) -> dict[str, Any]:
         "tipo": "conversa" if sucesso else "erro",
         "falar": True,
         "mensagem": resposta["mensagem"],
+        "erro": resposta.get("erro"),
     }
 
 

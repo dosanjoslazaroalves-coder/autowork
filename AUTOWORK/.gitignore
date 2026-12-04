@@ -27,3 +27,29 @@ APP_AUTOWORK/python/autowork-api/
 
 # Arquivos de modelo baixados separadamente
 models/piper/*.onnx
+docs/validacao_janelas/desktop-state/
+docs/validacao_janelas/desktop-webview/
+docs/validacao_janelas/AUTOWORK_ficticio_*.txt
+docs/validacao_janelas/AUTOWORK_BROWSER_*.html
+docs/validacao_janelas/browser-profile-*/
+docs/validacao_chatbot/desktop-state*/
+
+# Dados pessoais, bancos locais e evidências brutas (preservados no disco).
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
+*.jsonl
+*.log
+docs/auditoria_nucleo/
+docs/validacao_chatbot/
+docs/validacao_final_20261204/
+docs/validacao_janelas/
+docs/versao_052/
+APP_AUTOWORK/docs/mission06/
+APP_AUTOWORK/docs/mission07/
+APP_AUTOWORK/releases/
+RELATORIO_RECUPERACAO_AUTOWORK.md

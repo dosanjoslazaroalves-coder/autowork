@@ -104,6 +104,9 @@ def normalizar(texto: str) -> Optional[str]:
         return None
 
     texto_original = texto.strip()
+    if re.search(r"\b(?:não|nao|nunca|jamais|exceto|sem)\b", texto_original, re.I):
+        # A restrição pertence à frase inteira. Não a transforme em verbo+objeto.
+        return " ".join(texto_original.lower().split())
 
     texto_limpo = _limpar(texto_original)
     if not texto_limpo:

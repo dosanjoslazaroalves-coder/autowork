@@ -2,7 +2,8 @@ namespace AutoworkRenderer {
   const orbCopy: Record<OrbState, { badge: string; status: string; stage: string }> = {
     idle: { badge: "IDLE", status: "Pronto", stage: "PRONTO PARA VOCÊ" },
     listening: { badge: "LISTENING", status: "Ouvindo...", stage: "OUVINDO AGORA" },
-    processing: { badge: "PROCESSING", status: "Processando...", stage: "ORGANIZANDO SINAIS" },
+    processing: { badge: "THINKING", status: "Interpretando...", stage: "ORGANIZANDO SINAIS" },
+    transcribing: { badge: "TRANSCRIBING", status: "Transcrevendo...", stage: "CONVERTENDO FALA EM TEXTO" },
     speaking: { badge: "SPEAKING", status: "Falando...", stage: "EM COMUNICAÇÃO" },
     executing: { badge: "EXECUTING", status: "Executando...", stage: "EM EXECUÇÃO" },
     success: { badge: "SUCCESS", status: "Concluído", stage: "TUDO PRONTO" },

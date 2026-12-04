@@ -65,6 +65,16 @@ def test_persistent_sessions_voice_text_and_recovery(tmp_path):
     assert reopened.messages()[-1]["status"]=="unknown"
 
 
+def test_chat_context_excludes_failed_turns_without_deleting_history(tmp_path):
+    store=DesktopStore(tmp_path)
+    for rid,status in [("ok","sucesso"),("erro","falha"),("incerto","unknown")]:
+        store.add_message("user","pergunta "+rid,"text",rid,status=status)
+        store.add_message("assistant","resposta "+rid,"core",rid,status=status,action="chat")
+    contexto=store.conversation_context()
+    assert [m["content"] for m in contexto["history"]]==["pergunta ok","resposta ok"]
+    assert len(store.messages())==6
+
+
 def test_command_history_and_read_only_reconciliation(client):
     key=str(uuid4());first=command(client,key=key)
     assert first.status_code==200,first.text
@@ -211,8 +221,69 @@ def test_voice_settings_are_validated_without_opening_microphone(client):
     assert client.put('/api/audio/settings',json={'pause_threshold':0.5,'non_speaking_duration':0.8}).status_code==422
     good=VoiceSettings(tts_enabled=False).model_dump()
     assert client.put('/api/audio/settings',json=good).status_code==200
-    core=module.service._load_core();assert core._obter_orquestrador()._captura.phrase_time_limit==45
+    core=module.service._load_core();assert core._obter_orquestrador()._captura.phrase_time_limit==300
     assert core._orquestrador._captura._microfone is None
+
+
+def test_routines_api_persists_confirmation_and_cancel(client):
+    payload={'title':'Estudar Python','actions':[],'description':'Compromisso local'}
+    r=client.post('/api/routines',json=payload)
+    assert r.status_code==200 and r.json()['state']=='aguardando_confirmacao'
+    id=r.json()['id']
+    assert any(x['id']==id for x in client.get('/api/routines').json()['items'])
+    assert client.post('/api/routines/change',json={'id':id,'operation':'concluir'}).json()['state']=='concluido'
+    plan=client.post('/api/routines/plan',json={'text':'Feche o Chrome'}).json()
+    assert plan['state']=='aguardando_confirmacao' and plan['actions'][0]['kind']=='command'
+    assert client.post('/api/routines/change',json={'id':plan['id'],'operation':'cancelar'}).json()['state']=='cancelado'
+
+
+def test_stored_voice_defaults_migrate_but_custom_values_survive(client):
+    from audio_control import stored_settings
+    module.desktop.set_setting('voice', {'pause_threshold': 0.9, 'phrase_time_limit': 45, 'energy_threshold': 321})
+    v = stored_settings(module.desktop)
+    assert v.pause_threshold == 5 and v.phrase_time_limit == 300 and v.energy_threshold == 321
+    module.desktop.set_setting('voice', {'pause_threshold': 1.2, 'phrase_time_limit': 90})
+    v = stored_settings(module.desktop)
+    assert v.pause_threshold == 1.2 and v.phrase_time_limit == 90
+
+
+def test_desktop_provider_indicators_use_the_actual_dotenv(client, monkeypatch, tmp_path):
+    envfile = tmp_path / 'provider.env'
+    envfile.write_text('GEMINI_API_KEY=ficticia\nAUTOWORK_GEMINI_ELEGIVEL=true\n', encoding='utf8')
+    monkeypatch.setenv('AUTOWORK_CONFIG_FILE', str(envfile))
+    monkeypatch.delenv('GEMINI_API_KEY')
+    monkeypatch.delenv('GOOGLE_API_KEY')
+    monkeypatch.setenv('CHAVE_API_INTERPRETADOR', 'ficticia')
+    monkeypatch.delenv('AUTOWORK_GEMINI_ELEGIVEL')
+    r = client.get('/api/desktop')
+    assert r.json()['providers'] == {'gemini_configured': True, 'gemini_eligible': True, 'groq_configured': True}
+    assert 'ficticia' not in r.text
+
+
+def test_http_remains_responsive_during_capture_and_can_cancel(client, monkeypatch):
+    from core.estados import Estado
+    core = module.service._load_core()
+    orq = core._obter_orquestrador()
+    entered = threading.Event()
+    monkeypatch.setattr(orq, 'inicializar', lambda: None)
+    def capturar_sem_hardware():
+        entered.set()
+        orq._captura.cancel_event.wait(5)  # representa uma captura longa bloqueada
+        return None
+    monkeypatch.setattr(orq._captura, 'capturar_com_niveis', lambda callback: capturar_sem_hardware())
+    monkeypatch.setattr(orq, '_falar_resposta', lambda text: True)
+    try:
+        assert client.post('/api/voice/start').status_code == 200
+        assert entered.wait(2)
+        t = time.perf_counter()
+        status = client.get('/api/status').json()
+        assert time.perf_counter() - t < 1
+        assert status['voice_running'] and status['state'] == 'OUVINDO'
+        assert client.post('/api/command', json={'texto': 'abra o chrome'}).status_code == 409
+        result = client.post('/api/voice/stop')
+        assert result.status_code == 200 and not result.json()['voice_running']
+    finally:
+        core.stop_voice()
 
 
 def test_provider_failure_keeps_text_chat_available(client):

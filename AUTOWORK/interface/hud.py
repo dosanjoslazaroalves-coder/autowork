@@ -53,6 +53,9 @@ ESTADOS_UI: Dict[str, Tuple[str, str]] = {
     "IDLE": ("● PRONTO", "bold #4d7d95"),
     "LISTENING": ("● ESCUTANDO", "bold #00e5ff"),
     "THINKING": ("● PROCESSANDO", "bold #3f9fff"),
+    "TRANSCRIBING": ("● TRANSCREVENDO", "bold #3f9fff"),
+    "EXECUTING": ("● EXECUTANDO", "bold #3f9fff"),
+    "SUCCESS": ("● CONCLUÍDO", "bold #35e0c0"),
     "SPEAKING": ("● FALANDO", "bold #35e0c0"),
     "ERROR": ("● ERRO", "bold #ff5555"),
 }
@@ -249,7 +252,7 @@ class AppHUD(App):
             if self._tick % 7 == 6:
                 return "─   ─", "<>"
             return "◉   ◉", "<>"
-        if self._estado == "THINKING":
+        if self._estado in ("THINKING", "TRANSCRIBING", "EXECUTING"):
             return "•   •", "??"
         if self._estado == "SPEAKING":
             # Pequena oscilação do símbolo central representando a fala.

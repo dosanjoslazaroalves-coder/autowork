@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 import logging
-import math
-import struct
 import time
 import threading
+import audioop
 from typing import Callable, Optional
 
 import speech_recognition as sr
+from audio.config_captura import TEMPO_MAXIMO_CAPTURA, TEMPO_SILENCIO
 
 logger = logging.getLogger(__name__)
 
@@ -18,12 +18,9 @@ OnNivelCallback = Callable[[float], None]
 
 def _rms(dados: bytes) -> float:
     """Calcula o RMS de um bloco PCM 16 bits little-endian."""
-    total = len(dados) // 2
-    if total == 0:
+    if len(dados) < 2:
         return 0.0
-    amostras = struct.unpack(f"<{total}h", dados[: total * 2])
-    soma = sum(a * a for a in amostras)
-    return math.sqrt(soma / total)
+    return float(audioop.rms(dados[:len(dados) // 2 * 2], 2))
 
 
 class _StreamComNiveis:
@@ -99,9 +96,8 @@ class _MedidorFala:
 class ServicoCaptura:
     """Gerencia microfone e captura de áudio com lazy init.
 
-    Parâmetros do Recognizer afinados para comandos curtos de voz em pt-BR:
-    fim de frase detectado rapidamente (baixa latência) sem cortar falas
-    pausadas, com limiar de energia calibrado no startup e auto-ajustável.
+    Até cinco minutos após o início da fala, encerrando com cinco segundos
+    de silêncio. A espera inicial e o timeout de rede são independentes.
     """
 
     def __init__(
@@ -110,12 +106,12 @@ class ServicoCaptura:
         dynamic_energy_threshold: bool = True,
         dynamic_energy_adjustment_damping: float = 0.12,
         dynamic_energy_ratio: float = 1.3,
-        pause_threshold: float = 0.6,
+        pause_threshold: float = TEMPO_SILENCIO,
         phrase_threshold: float = 0.3,
         non_speaking_duration: float = 0.3,
         operation_timeout: Optional[float] = 8.0,
         listen_timeout: Optional[float] = None,
-        phrase_time_limit: Optional[float] = 10.0,
+        phrase_time_limit: Optional[float] = TEMPO_MAXIMO_CAPTURA,
         device_index: Optional[int] = None,
     ) -> None:
         if non_speaking_duration > pause_threshold:
@@ -136,6 +132,8 @@ class ServicoCaptura:
         # Timeout HTTP das chamadas recognize_* (rede lenta não trava o assistente).
         self.recognizer.operation_timeout = operation_timeout
         self.listen_timeout = listen_timeout
+        if phrase_time_limit is None or not 0 < phrase_time_limit <= TEMPO_MAXIMO_CAPTURA:
+            raise ValueError("phrase_time_limit deve estar entre 0 e 300 segundos.")
         self.phrase_time_limit = phrase_time_limit
         self.device_index = device_index
         self.cancel_event = threading.Event()
@@ -190,6 +188,7 @@ class ServicoCaptura:
                 on_nivel(rms)
 
         t0 = time.perf_counter()
+        self.ultima_metrica = {}
         try:
             with _FonteComNiveis(self._obter_microfone(), ao_bloco, self.cancel_event) as fonte:
                 audio = self.recognizer.listen(
@@ -197,6 +196,11 @@ class ServicoCaptura:
                     timeout=self.listen_timeout,
                     phrase_time_limit=self.phrase_time_limit,
                 )
+                # listen inclui o pré-roll e arredonda pelo tamanho do bloco.
+                # Imponha também o limite exato ao PCM retornado.
+                if isinstance(audio, sr.AudioData):
+                    limite = int(self.phrase_time_limit * audio.sample_rate) * audio.sample_width
+                    audio = sr.AudioData(audio.frame_data[:limite], audio.sample_rate, audio.sample_width)
         except _CapturaCancelada:
             return None
         except sr.WaitTimeoutError:
@@ -208,6 +212,7 @@ class ServicoCaptura:
 
         total = time.perf_counter() - t0
         self.ultima_metrica = {"capture_ms": total * 1000,
+                              "speech_start_monotonic": medidor.inicio,
                               "speech_start_ms": (medidor.inicio - t0) * 1000 if medidor.inicio else None,
                               "capture_end_monotonic": time.perf_counter(),
                               "last_speech_monotonic": medidor.ultimo_bloco_fala,

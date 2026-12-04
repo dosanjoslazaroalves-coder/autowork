@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import contextvars
 import queue
 import threading
 from datetime import datetime
@@ -201,7 +202,8 @@ class ExecutorComplexo:
             except Exception as exc:  # pragma: no cover - caminho defensivo
                 fila.put({"sucesso": False, "status": STATUS_FALHOU, "erro": str(exc), "mensagem": None})
 
-        thread = threading.Thread(target=alvo, name=f"workflow-etapa-{etapa.get('id')}", daemon=True)
+        contexto_thread = contextvars.copy_context()
+        thread = threading.Thread(target=lambda: contexto_thread.run(alvo), name=f"workflow-etapa-{etapa.get('id')}", daemon=True)
         thread.start()
 
         try:

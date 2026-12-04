@@ -46,15 +46,19 @@ class AutoworkService:
             self._configure_core(self._core)
 
     def _configure_core(self, core):
-        from audio_control import VoiceSettings, apply_settings
+        from audio_control import stored_settings, apply_settings
         from desktop_catalog import allowed_intention
         store = self.desktop
         if store.record_event not in core._ouvinte.sinks:
             core._ouvinte.sinks.append(store.record_event)
 
         def configure(orchestrator):
+            if orchestrator.agenda_local is None:
+                from core.agenda_local import AgendaLocal
+                orchestrator.agenda_local = AgendaLocal(store.directory, orchestrator.processar_comando)
+                orchestrator.agenda_local.start()
             orchestrator.capability_policy = lambda intention: allowed_intention(store, intention)
-            value = VoiceSettings(**store.get_setting("voice", {"tts_enabled": self._tts_enabled}))
+            value = stored_settings(store, self._tts_enabled)
             apply_settings(core, value)
         core.configure_orchestrator = configure
         if core._orquestrador:

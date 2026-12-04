@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from threading import RLock
+from copy import deepcopy
 from typing import Any, Mapping
 
 
@@ -32,10 +33,16 @@ class ContextoExecucao:
     ) -> dict[str, Any]:
         params = dict(parametros or {})
         alvo = params.get("nome") or params.get("aplicativo") or params.get("alvo")
+        observado = dict(resultado or {})
+        if isinstance(observado.get("retorno"), dict):
+            observado = observado["retorno"]
+        janela = observado.get("detalhes", {}).get("janela_info")
+        if janela and observado.get("confirmado"):
+            self.registrar_janela(janela, acao)
         dados: dict[str, Any] = {
             "ultima_acao": acao,
             "ultimo_alvo": alvo,
-            "ultimo_resultado": dict(resultado or {}),
+            "ultimo_resultado": {k: observado.get(k) for k in ("status", "confirmado", "executado")},
         }
         if acao in {"abrir_app", "abrir_aplicativo"} and alvo:
             dados["app_atual"] = alvo
@@ -43,16 +50,38 @@ class ContextoExecucao:
             dados["projeto_atual"] = alvo
         return self.atualizar(**dados)
 
+    def registrar_janela(self, janela, acao):
+        """Somente identidade/estado: nunca guarde textos extraídos no contexto."""
+        dados = {k: janela.get(k) for k in ("hwnd", "pid", "criado_em", "processo", "estado")}
+        with self._lock:
+            if acao == "fechar_janela":
+                self._dados["janelas_recentes"] = [r for r in self._dados.get("janelas_recentes", []) if r.get("hwnd") != dados["hwnd"]]
+                for chave in ("janela_alvo", "janela_anterior", "janela_aberta", "janela_minimizada"):
+                    if (self._dados.get(chave) or {}).get("hwnd") == dados["hwnd"]:
+                        self._dados[chave] = None
+                return
+            anterior = self._dados.get("janela_alvo")
+            if anterior and anterior != dados and anterior.get("hwnd") != dados.get("hwnd"):
+                self._dados["janela_anterior"] = anterior
+            self._dados["janela_alvo"] = dados
+            self._dados["ultima_acao"] = acao
+            recentes = self._dados.get("janelas_recentes", [])
+            self._dados["janelas_recentes"] = ([r for r in recentes if r.get("hwnd") != dados["hwnd"]] + [dados])[-8:]
+            if acao == "minimizar_janela":
+                self._dados["janela_minimizada"] = dados
+            if acao == "abrir_app":
+                self._dados["janela_aberta"] = dados
+
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
-            return dict(self._dados)
+            return deepcopy(self._dados)
 
     def resolver_referencia(self, texto: str) -> str:
         """Expande referências simples usando o último alvo conhecido."""
         if not isinstance(texto, str):
             return texto
         contexto = self.snapshot()
-        alvo = contexto.get("app_atual") or contexto.get("ultimo_alvo")
+        alvo = contexto.get("ultimo_alvo") or contexto.get("app_atual")
         if not alvo:
             return texto
         import re

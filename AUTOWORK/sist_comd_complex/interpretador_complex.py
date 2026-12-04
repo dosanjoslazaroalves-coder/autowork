@@ -248,8 +248,8 @@ def _separar_partes(texto: str) -> List[str]:
     # somente para a lista de abertura; não transforme texto livre em ação.
     if len(partes) >= 2:
         primeiro_tokens = partes[0].split(maxsplit=1)
-        if primeiro_tokens and primeiro_tokens[0] in VERBOS_ABRIR:
-            verbo = primeiro_tokens[0]
+        if primeiro_tokens and primeiro_tokens[0].casefold() in VERBOS_ABRIR:
+            verbo = primeiro_tokens[0].casefold()
             partes = [partes[0]] + [
                 parte if PADRAO_VERBO_COMANDO.search(parte) else f"{verbo} {parte}"
                 for parte in partes[1:]
@@ -290,13 +290,23 @@ def _interpretar_parte(parte: str) -> Dict[str, Any]:
         return _classificar_abertura(alvo)
 
     if verbo in VERBOS_FECHAR:
+        from sistema_toke.intencoes_interface import reconhecer_interface
+        interface = reconhecer_interface(parte)
+        if interface and interface.get("tipo") == "comando":
+            return {"acao": interface["acao"], "parametros": interface["parametros"], "confianca": 0.99, "idempotente": False}
         if "aba" in texto:
             return {"acao": "fechar_aba", "parametros": {}, "confianca": 0.92, "idempotente": False}
         if "janela" in texto:
             return {"acao": "fechar_janela", "parametros": {}, "confianca": 0.92, "idempotente": False}
         return _desconhecida(parte, "alvo_de_fechamento_desconhecido")
 
-    if verbo in VERBOS_MINIMIZAR and re.search(r"\b(tudo|janelas?|todas)\b", texto):
+    if verbo in VERBOS_MINIMIZAR:
+        from sistema_toke.intencoes_interface import reconhecer_interface
+        interface = reconhecer_interface(parte)
+        if interface and interface.get("tipo") == "comando":
+            return {"acao": interface["acao"], "parametros": interface["parametros"], "confianca": 0.99, "idempotente": True}
+
+    if verbo in VERBOS_MINIMIZAR and re.search(r"\b(tudo|janelas|todas)\b", texto):
         return {
             "acao": "mostrar_area_de_trabalho",
             "parametros": {},

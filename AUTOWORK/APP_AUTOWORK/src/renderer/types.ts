@@ -1,7 +1,7 @@
 namespace AutoworkRenderer {
   export type UiView = "home" | "memory" | "history" | "settings";
   export type UiTheme = "dark" | "light";
-  export type OrbState = "idle" | "listening" | "processing" | "speaking" | "executing" | "success" | "error";
+  export type OrbState = "idle" | "listening" | "transcribing" | "processing" | "speaking" | "executing" | "success" | "error";
 
   export interface HistoryItem {
     id: string;

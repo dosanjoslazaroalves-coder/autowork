@@ -19,6 +19,10 @@ def resolver(intencao: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     if not acao_intencao:
         return None   
 
+    from sistema_toke.intencoes_interface import ACOES_JANELA
+    if acao_intencao in ACOES_JANELA and alvo:
+        return {"acao": acao_intencao, "parametros": {"alvo": alvo}}
+
     if intencao.get("pronto"):
         return {
             "acao": acao_intencao,

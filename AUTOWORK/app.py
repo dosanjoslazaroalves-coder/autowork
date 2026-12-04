@@ -3,6 +3,10 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
+if "--autowork-uia-worker" in sys.argv:
+    from sistema_toke.leitor_interface import main_worker
+    main_worker()
+    raise SystemExit(0)
 from typing import Any, Dict
 
 if sys.platform == "win32":
@@ -23,12 +27,16 @@ MAPA_ESTADO_UI: Dict[Estado, str] = {
     Estado.INICIALIZANDO: "THINKING",
     Estado.IDLE: "IDLE",
     Estado.OUVINDO: "LISTENING",
-    Estado.TRANSCREVENDO: "THINKING",
+    Estado.TRANSCREVENDO: "TRANSCRIBING",
     Estado.DETECTANDO_WAKE: "THINKING",
     Estado.PROCESSANDO: "THINKING",
-    Estado.EXECUTANDO: "THINKING",
+    Estado.IDENTIFICANDO_JANELA: "THINKING",
+    Estado.RECONHECENDO_INTERFACE: "THINKING",
+    Estado.LENDO_CONTEUDO: "THINKING",
+    Estado.VERIFICANDO_RESULTADO: "THINKING",
+    Estado.EXECUTANDO: "EXECUTING",
     Estado.FALANDO: "SPEAKING",
-    Estado.SUCESSO: "IDLE",
+    Estado.SUCESSO: "SUCCESS",
     Estado.ERRO: "ERROR",
     Estado.ENCERRANDO: "IDLE",
 }
@@ -310,6 +318,8 @@ def main(argv=None) -> None:
 
 
 if __name__ == "__main__":
+    import multiprocessing
+    multiprocessing.freeze_support()
     try:
         main()
     except KeyboardInterrupt:

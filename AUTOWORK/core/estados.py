@@ -13,6 +13,10 @@ class Estado(Enum):
     TRANSCREVENDO = auto()    # Convertendo áudio em texto
     DETECTANDO_WAKE = auto()  # Verificando wake word
     PROCESSANDO = auto()      # Interpretando comando
+    IDENTIFICANDO_JANELA = auto()
+    RECONHECENDO_INTERFACE = auto()
+    LENDO_CONTEUDO = auto()
+    VERIFICANDO_RESULTADO = auto()
     EXECUTANDO = auto()       # Executando ação
     FALANDO = auto()          # TTS em andamento
     SUCESSO = auto()          # Ação concluída com sucesso

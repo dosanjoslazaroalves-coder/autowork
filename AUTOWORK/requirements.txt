@@ -8,10 +8,13 @@ textual>=0.86
 # Automação
 pyautogui>=0.9.54
 psutil>=5.9.0
+pywinauto>=0.6.9,<0.7; sys_platform == "win32"
+pywin32>=306; sys_platform == "win32"
 
 # LLM / Chat
 openai>=1.40.0
-google-genai>=1.0
+google-genai>=3.6.1,<4
+python-dotenv>=1.0,<2
 requests>=2.31.0
 
 # Dados

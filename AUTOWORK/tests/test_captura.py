@@ -12,7 +12,7 @@ def test_parametros_recomendados() -> None:
     """Defaults afinados para comandos curtos (relatório de melhorias de voz)."""
     servico = ServicoCaptura()
     r = servico.recognizer
-    assert r.pause_threshold == 0.6
+    assert r.pause_threshold == 5.0
     assert r.non_speaking_duration == 0.3
     assert r.phrase_threshold == 0.3
     assert r.dynamic_energy_threshold is True
@@ -20,7 +20,7 @@ def test_parametros_recomendados() -> None:
     assert r.dynamic_energy_ratio == 1.3
     assert r.operation_timeout == 8.0
     assert servico.listen_timeout is None
-    assert servico.phrase_time_limit == 10.0
+    assert servico.phrase_time_limit == 300
 
 def test_non_speaking_maior_que_pause_erro() -> None:
     with pytest.raises(ValueError):
@@ -46,7 +46,7 @@ def test_captura_passa_limites_ao_listen(mock_microphone: MagicMock) -> None:
     servico.capturar()
 
     kwargs = servico.recognizer.listen.call_args.kwargs
-    assert kwargs == {"timeout": None, "phrase_time_limit": 10.0}
+    assert kwargs == {"timeout": None, "phrase_time_limit": 300}
 
 @patch('audio.captura.sr.Microphone')
 def test_captura_timeout_retorna_none(mock_microphone: MagicMock) -> None:

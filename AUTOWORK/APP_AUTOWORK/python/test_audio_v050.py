@@ -24,8 +24,8 @@ def test_capture_stops_at_pcm_boundary_without_closing_foreign_stream():
 def test_desktop_allows_longer_phrases_without_changing_terminal_defaults():
     from audio.captura import ServicoCaptura
     desktop=ServicoApi(tts_enabled=False)._obter_orquestrador()._captura
-    assert desktop.phrase_time_limit==45 and desktop.recognizer.pause_threshold==0.9
-    assert ServicoCaptura().phrase_time_limit==10
+    assert desktop.phrase_time_limit==300 and desktop.recognizer.pause_threshold==5.0
+    assert ServicoCaptura().phrase_time_limit==300
 
 
 def test_voice_requests_have_correlated_identifiers():

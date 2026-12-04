@@ -130,6 +130,8 @@ class ServicoApi:
             "erro_stt",
             "erro_tts",
             "erro_voz",
+            "alvo_nao_encontrado",
+            "ambiguo",
         }
     )
 
@@ -168,8 +170,7 @@ class ServicoApi:
                 # processo; o terminal preserva seu timeout padrão (None).
                 # Desktop conversations allow natural pauses and longer phrases.
                 # Keep terminal defaults stable; do not claim a measured STT gain.
-                captura = ServicoCaptura(listen_timeout=1.0, pause_threshold=0.9,
-                                         non_speaking_duration=0.4, phrase_time_limit=45.0)
+                captura = ServicoCaptura(listen_timeout=1.0, non_speaking_duration=0.4)
                 reconhecimento = ServicoReconhecimento(captura.recognizer)
                 orquestrador = Orquestrador(
                     captura,

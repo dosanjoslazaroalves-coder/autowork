@@ -81,31 +81,22 @@ def _setup_mocks() -> None:
 
 
 def _medir_import_catalogo(ram: m.RegistroRAM, etapas: m.MedidorEtapas) -> Dict[str, Any]:
-    """
-    Importa catalogo.py e reconstrói mapas derivados para isolar custos.
-
-    O import já executa _construir_mapa_token_acoes e _construir_mapa_sites.
-    A reconstrução mede só as funções de mapa, não o parse do arquivo.
-    """
+    """Mede o import do pacote de catálogos e seus mapas atuais uma só vez."""
     ram.capturar("antes_catalogo")
     etapas.iniciar("catalogo")
     catalogo = importlib.import_module("sistema_toke.catalogo")
     etapas.parar("catalogo")
     ram.capturar("após_catalogo")
 
-    etapas.iniciar("mapas_derivados")
-    _ = catalogo._construir_mapa_token_acoes()
-    _ = catalogo._construir_mapa_sites()
-    etapas.parar("mapas_derivados")
+    # Os mapas agora pertencem aos módulos de catálogo e são construídos
+    # durante o import. Não chame builders removidos nem conte o custo duas vezes.
     ram.capturar("após_mapas")
 
     meta = {
-        "n_acoes": len(getattr(catalogo, "CATALOGO_ACOES", {})),
+        "n_atalhos": len(catalogo.CATALOGO_ATALHOS),
         "n_sites": len(getattr(catalogo, "CATALOGO_SITES", {})),
         "n_mapa_apps": len(getattr(catalogo, "MAPA_APPS", {})),
         "n_mapa_verbos": len(getattr(catalogo, "MAPA_VERBOS", {})),
-        "n_mapa_sites": len(getattr(catalogo, "MAPA_SITES", {})),
-        "n_token_acoes": len(getattr(catalogo, "MAPA_TOKEN_PARA_ACOES", {})),
     }
     return meta
 
@@ -163,8 +154,11 @@ def _pipeline_comando(
 
     resultado_exec: Optional[dict] = None
     if comando is not None:
+        from sistema_toke.resolvedor import resolver
+        resolvido = resolver(comando)
         etapas.iniciar("executor")
-        resultado_exec = executar(comando["acao"], **comando.get("parametros", {}))
+        if resolvido:
+            resultado_exec = executar(resolvido["acao"], **resolvido.get("parametros", {}))
         etapas.parar("executor")
 
     etapas.iniciar("resposta")
@@ -232,8 +226,8 @@ def _rodar_uma(
             + ", ".join(f"{k}={v}" for k, v in meta.items())
         )
         notas.append(
-            "Tempo de 'catálogo' = import do módulo (parse + execução das literais + "
-            "primeira construção dos mapas). 'Mapas derivados' = reconstrução isolada."
+            "Tempo de 'catálogo' inclui o import e a construção dos mapas; "
+            "os mapas não são reconstruídos nem contados duas vezes."
         )
     else:
         notas.append("Warm start: catálogo e pipeline já estavam importados nesta execução.")
@@ -243,7 +237,7 @@ def _rodar_uma(
 
     notas.append(
         "parser.parse() chama normalizar() de novo; o tempo do parser inclui uma "
-        "segunda normalização. O normalizador imprime debug no terminal (I/O)."
+        "segunda normalização. Logs DEBUG só são emitidos se habilitados."
     )
     notas.append(
         "InterpretadorComplexo não está ligado em fala.py. Medição só ocorre com "

@@ -1,3 +1,4 @@
+param([string]$OutputDirectory = "")
 $ErrorActionPreference = "Stop"
 
 $appRoot = Split-Path -Parent $PSScriptRoot
@@ -16,7 +17,7 @@ if (-not (Test-Path -LiteralPath $python)) {
 
 $env:PYTHONUTF8 = "1"
 $env:PYTHONIOENCODING = "utf-8"
-& $python -c "import PyInstaller, fastapi, uvicorn, speech_recognition, pyaudio, psutil, pyautogui, requests, tzdata, piper, onnxruntime, numpy, sounddevice, pypdf, openpyxl, PIL, defusedxml.ElementTree; print('Dependências do sidecar verificadas.')"
+& $python -c "import PyInstaller, fastapi, uvicorn, speech_recognition, pyaudio, psutil, pyautogui, pywinauto, win32gui, google.genai, dotenv, requests, tzdata, piper, onnxruntime, numpy, sounddevice, pypdf, openpyxl, PIL, defusedxml.ElementTree; print('Dependências do sidecar verificadas.')"
 if ($LASTEXITCODE -ne 0) { throw "Dependências incompletas no ambiente '$python'. Instale os requirements do núcleo e PyInstaller nesse ambiente." }
 
 $dataPath = Join-Path $corePath "modules\dados"
@@ -24,15 +25,18 @@ if (-not (Test-Path -LiteralPath (Join-Path $dataPath "paises_capitais.json"))) 
   throw "Recursos do núcleo ausentes: $dataPath"
 }
 
-$distPath = Join-Path $appRoot "python"
+$sourcePath = Join-Path $appRoot "python"
+$distPath = if ($OutputDirectory) { [IO.Path]::GetFullPath($OutputDirectory) } else { $sourcePath }
+$workPath = if ($OutputDirectory) { Join-Path $distPath "work" } else { Join-Path $appRoot ".tmp\autowork-api-build" }
+$specPath = if ($OutputDirectory) { Join-Path $distPath "spec" } else { Join-Path $appRoot ".tmp\autowork-api-spec" }
 New-Item -ItemType Directory -Force -Path $distPath | Out-Null
 $buildArguments = @(
   "-m", "PyInstaller", "--noconfirm", "--onedir", "--console",
   "--name", "autowork-api", "--distpath", $distPath,
-  "--workpath", (Join-Path $appRoot ".tmp\autowork-api-build"),
-  "--specpath", (Join-Path $appRoot ".tmp\autowork-api-spec"),
+  "--workpath", $workPath,
+  "--specpath", $specPath,
   "--paths", $corePath,
-  "--paths", $distPath,
+  "--paths", $sourcePath,
   "--add-data", "$dataPath;modules/dados",
   "--add-data", "$(Join-Path $appRoot 'packaging');packaging",
   "--collect-data", "tzdata",
@@ -70,12 +74,21 @@ $buildArguments = @(
   "--collect-data", "onnxruntime",
   "--collect-binaries", "onnxruntime",
   "--collect-submodules", "providers",
+  "--collect-submodules", "google.genai",
+  "--copy-metadata", "google-genai",
+  "--hidden-import", "dotenv",
+  "--collect-submodules", "pywinauto",
+  "--collect-submodules", "comtypes",
+  "--hidden-import", "win32gui",
+  "--hidden-import", "win32api",
+  "--hidden-import", "win32process",
+  "--hidden-import", "pythoncom",
   "--add-data", "$(Join-Path $corePath 'models\piper');models/piper",
-  (Join-Path $distPath "api.py")
+  (Join-Path $sourcePath "api.py")
 )
 & $python (Join-Path $PSScriptRoot 'collect-licenses.py')
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao coletar avisos de dependências.' }
-$buildLog = Join-Path $appRoot '.tmp\sidecar-v050-build.log'
+$buildLog = if ($OutputDirectory) { Join-Path $distPath 'sidecar-build.log' } else { Join-Path $appRoot '.tmp\sidecar-v050-build.log' }
 $previousErrorPreference = $ErrorActionPreference
 try {
   # Windows PowerShell wraps native stderr (including INFO) as ErrorRecord.

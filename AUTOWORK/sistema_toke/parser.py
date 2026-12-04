@@ -254,6 +254,9 @@ def parse(texto: str) -> Optional[Dict[str, Any]]:
         logger.debug("parser: texto vazio.")
         return None
 
+    if re.search(r"\b(?:não|nao|nunca|jamais|exceto|sem)\b", texto, re.I):
+        return None  # negações compostas são resolvidas pelo interpretador superior
+
     logger.debug("parser: texto original='%s'", texto)
 
     normalizado = normalizar(texto)

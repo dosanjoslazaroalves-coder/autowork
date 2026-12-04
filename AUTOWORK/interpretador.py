@@ -177,13 +177,6 @@ def interpretar(texto: Any, contexto: Mapping[str, Any] | None = None) -> dict[s
 
     texto_original = info_filtro.texto_original
     texto_filtrado = info_filtro.texto_filtrado
-    if contexto:
-        from core.contexto_execucao import ContextoExecucao
-
-        contexto_sessao = ContextoExecucao()
-        contexto_sessao.atualizar(**dict(contexto))
-        texto_filtrado = contexto_sessao.resolver_referencia(texto_filtrado)
-
     if not texto_filtrado or not texto_filtrado.strip():
         return _intencao("desconhecido", {"texto_original": texto_original}, tipo="desconhecido", confianca=0.0)
 
@@ -197,22 +190,47 @@ def interpretar(texto: Any, contexto: Mapping[str, Any] | None = None) -> dict[s
             "confianca": info_filtro.confianca,
             "fala": "",
             "falar": True,
-            "mensagem": "Não consegui compreender o comando, senhor.",
+            "mensagem": "Qual aplicativo ou ação você deseja? Especifique o nome para eu continuar.",
             "texto_original": texto_original,
             "texto_filtrado": texto_filtrado,
         }
 
     # Segurança: preserva o sentido da fala original antes de qualquer parser.
     original_seguro = _sem_acentos(texto_original)
-    pergunta_como = re.search(r"\b(?:como (?:eu )?(?:faco|abro|fecho|posso|funciona)|(?:explic|ensin|significa))", original_seguro)
+    pergunta_como = re.search(r"\b(?:como (?:eu )?(?:faco|abro|abrir|fecho|fechar|posso|funciona|minimizar|maximizar)|expli[qc]\w*|ensin\w*|significa)\b", original_seguro)
     hipotetico = re.search(r"\b(?:estava pensando|pensei em|se eu|caso eu|suponha)\b", original_seguro)
     negacao = re.search(r"\b(?:nao|nunca|jamais|cancele|cancela|esquece|esqueca)\b", original_seguro)
-    if pergunta_como or hipotetico:
+    explica_mensagem = re.search(r"\bexpli[qc]\w*\b.*\b(?:mensagem|erro|aviso)\b", original_seguro)
+    pergunta_clima = re.match(r"^como (?:vai estar|esta|estara|ficara)\b.*\b(?:clima|tempo|temperatura)\b", original_seguro)
+    if ((pergunta_como or (re.match(r"^como\b", original_seguro) and not pergunta_clima)) and not explica_mensagem) or hipotetico:
+        if re.search(r"\bexplique o (?:projeto|autowork)\b", original_seguro):
+            return _intencao("apresentar", {"texto_original": texto_original}, tipo="apresentacao")
         return _intencao("chat", {"texto_original": texto_original}, tipo="conversa")
+    if re.match(r"^(?:o que (?:e|significa)|fale sobre|me conte sobre)\b", original_seguro) and not re.search(r"\b(?:autowork|projeto)\b", original_seguro):
+        return _intencao("chat", {"texto_original": texto_original}, tipo="conversa")
+
+    # A gramática opera antes da normalização destrutiva e da substituição
+    # textual de pronomes. Referências ficam simbólicas até consultar o HWND.
+    from sistema_toke.intencoes_interface import reconhecer_interface
+    texto_interface, agenda_interface = _extrair_agendamento(texto_original)
+    info_interface = filtrar(texto_interface)
+    interface = reconhecer_interface(info_interface.texto_filtrado)
+    if interface is not None:
+        if agenda_interface:
+            interface["agendamento"] = agenda_interface
+        interface["texto_original"] = texto_original
+        interface["texto_filtrado"] = texto_filtrado
+        return interface
     if negacao:
         return {"tipo": "desconhecido", "acao": None, "parametros": {"texto_original": texto_original},
                 "confianca": 0.0, "falar": True,
                 "mensagem": "Não executei a solicitação. Pode esclarecer o que deseja fazer?"}
+
+    if contexto:
+        from core.contexto_execucao import ContextoExecucao
+        contexto_sessao = ContextoExecucao()
+        contexto_sessao.atualizar(**dict(contexto))
+        texto_filtrado = contexto_sessao.resolver_referencia(texto_filtrado)
 
     texto_comando, agendamento = _extrair_agendamento(texto_filtrado)
     frase = re.sub(r"[?!.,;:]+", "", " ".join(texto_comando.lower().split()))
@@ -432,7 +450,7 @@ def interpretar(texto: Any, contexto: Mapping[str, Any] | None = None) -> dict[s
     #    Perguntas de identidade/capacidade ("quem é você?", "o que você
     #    pode fazer?") ficam para o chatbot, que conhece o AUTOWORK.
     if re.search(
-        r"\b(se apresente?|se apresenta|se apresentar"
+        r"\b(apresente (?:o projeto )?autowork|apresente o projeto|se apresente?|se apresenta|se apresentar"
         r"|o que (é|e) o (autowork|projeto)"
         r"|(me )?explique o (projeto|autowork)"
         r"|fale sobre o autowork)\b",
@@ -455,6 +473,12 @@ def interpretar(texto: Any, contexto: Mapping[str, Any] | None = None) -> dict[s
 
     if not eh_pergunta_conversa:
         try:
+            from providers.ollama_local import resolver_intencao
+            local = resolver_intencao(info_interface.texto_filtrado)
+            if local is not None:
+                local["texto_original"] = texto_original
+                local["texto_filtrado"] = texto_filtrado
+                return local
             from sistema_toke.resolvedor_ia import interpretar_com_ia
             intencao_ia = interpretar_com_ia(texto_filtrado)
             if intencao_ia is not None:

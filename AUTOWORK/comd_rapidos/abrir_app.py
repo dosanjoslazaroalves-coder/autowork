@@ -72,11 +72,20 @@ def abrir_app(nome: str) -> dict:
         timeout_ms=2500,
     )
     if encontrada is not None:
+        janela_info = None
+        try:
+            from dataclasses import asdict
+            from sistema_toke.gerenciador_janelas import BackendWindows
+            janela_real = BackendWindows().consultar(encontrada.hwnd)
+            if janela_real:
+                janela_info = asdict(janela_real)
+        except Exception:
+            pass
         return montar(
             executado=True,
             confirmado=True,
             mensagem=f"{nome_limpo} aberto.",
-            detalhes={"app": nome_limpo, "janela": str(encontrada)},
+            detalhes={"app": nome_limpo, "janela": str(encontrada), "janela_info": janela_info},
         )
 
     return montar(

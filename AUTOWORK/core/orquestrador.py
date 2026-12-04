@@ -27,6 +27,8 @@ STATUS_FALAVEIS = frozenset({
     "erro_stt",
     "erro_tts",
     "erro_voz",
+    "alvo_nao_encontrado",
+    "ambiguo",
 })
 STATUS_ERRO = frozenset({
     "falha",
@@ -37,6 +39,8 @@ STATUS_ERRO = frozenset({
     "erro_stt",
     "erro_tts",
     "erro_voz",
+    "alvo_nao_encontrado",
+    "ambiguo",
 })
 
 
@@ -64,6 +68,8 @@ class Orquestrador:
 
         self._captura = servico_captura
         self._stt = servico_stt
+        if hasattr(servico_stt, "cancel_event"):
+            servico_stt.cancel_event = getattr(servico_captura, "cancel_event", None)
         self._personalidade = personalidade or Personalidade()
         self._estado = Estado.INICIALIZANDO
         self._on_estado = on_estado or (lambda e: None)
@@ -79,6 +85,13 @@ class Orquestrador:
 
         self.eventos = EventBus()
         self.contexto_execucao = ContextoExecucao()
+        from sistema_toke.gerenciador_janelas import GerenciadorJanelas
+        self.gerenciador_janelas = GerenciadorJanelas(
+            self.contexto_execucao,
+            progresso=lambda fase: self._set_estado(Estado[fase]),
+            permitir_acao=lambda acao: not self.capability_policy or self.capability_policy(
+                {"tipo": "comando", "acao": acao}),
+        )
         self.gerenciador_tarefas = GerenciadorTarefas(self.eventos)
         self.agendador = Agendador()
         self.fila_execucao = FilaExecucao()
@@ -91,6 +104,7 @@ class Orquestrador:
         self.tts_enabled = True
         self.capability_policy = None
         self.ultima_metrica = {}
+        self.agenda_local = None
 
     @property
     def personalidade(self) -> Personalidade:
@@ -275,7 +289,10 @@ class Orquestrador:
                 return
         else:
             # Sem wake word — aceita somente se estiver em MODO ATIVO
-            if not self._verificar_janela_ativa():
+            inicio_fala = capture_metrics.get("speech_start_monotonic")
+            ativa_ao_falar = (self._modo_ativo and isinstance(inicio_fala, (int, float))
+                             and inicio_fala <= self._ativo_ate)
+            if not ativa_ao_falar and not self._verificar_janela_ativa():
                 logger.debug("Ignorando (REPOUSO, sem wake word): %r", texto)
                 self._set_estado(Estado.IDLE)
                 return
@@ -323,6 +340,10 @@ class Orquestrador:
         sem depender de captura de áudio real.
         """
         inicio_total = time.perf_counter()
+        if self.agenda_local:
+            local = self.agenda_local.handle(texto)
+            if local is not None:
+                return local
         logger.info("[Orquestrador] processando comando: %r", texto)
         controle = self._processar_controle_tarefa(texto)
         if controle is not None:
@@ -330,7 +351,9 @@ class Orquestrador:
         with self._lock_processamento:
             self._personalidade.emocao.transitar(EstadoEmocional.PROCESSANDO)
             with self._personalidade.feedback.monitorar(self._ao_feedback_espera):
-                resultado = self._executar_processamento(texto)
+                from sistema_toke.gerenciador_janelas import usar_gerenciador
+                with usar_gerenciador(self.gerenciador_janelas):
+                    resultado = self._executar_processamento(texto)
             self.ultima_metrica["processing_total_ms"] = (time.perf_counter() - inicio_total) * 1000
 
             status = resultado.get("status", "")
@@ -358,6 +381,8 @@ class Orquestrador:
         self.eventos.publish("ASSISTANT_UNDERSTANDING", texto=texto)
         intencao = interpretar(texto, contexto=self.contexto_execucao.snapshot())
         self.ultima_metrica = {"interpretation_ms": (time.perf_counter() - inicio_interpretacao) * 1000}
+        if "ollama_ms" in intencao:
+            self.ultima_metrica["ollama_ms"] = intencao["ollama_ms"]
         if self.capability_policy and not self.capability_policy(intencao):
             return {"status": "falha", "acao": intencao.get("acao"), "confirmado": False,
                     "executado": False, "mensagem": "Esta funcionalidade está desativada em Plugins.", "falar": True}
@@ -434,6 +459,10 @@ class Orquestrador:
                     intencao["acao"],
                     **intencao.get("parametros", {}),
                 )
+                if intencao.get("falar"):
+                    resultado["falar"] = True
+                self.ultima_metrica.update({k: v for k, v in resultado.get("detalhes", {}).items()
+                                           if k.endswith("_ms") and isinstance(v, (float, int))})
                 self.eventos.publish(
                     "ACTION_COMPLETED" if resultado.get("confirmado") else "ACTION_FAILED",
                     acao=intencao["acao"],
@@ -454,7 +483,7 @@ class Orquestrador:
             return {
                 "status": "nao_reconhecido",
                 "texto": texto,
-                "mensagem": self._personalidade.nao_reconhecido(),
+                "mensagem": intencao.get("mensagem") or self._personalidade.nao_reconhecido(),
             }
 
         # Clima, hora, apresentação e conversa seguem pelo dispatcher.
@@ -523,7 +552,7 @@ class Orquestrador:
         plano = dict(intencao)
         plano.pop("agendamento", None)
 
-        def executar_depois() -> None:
+        def executar_agendado() -> None:
             if self.capability_policy and not self.capability_policy(plano):
                 self._notificar_ouvinte("ao_resposta", {"status": "falha", "executado": False,
                     "confirmado": False, "mensagem": "Agendamento não executado: funcionalidade desativada em Plugins."})
@@ -541,6 +570,11 @@ class Orquestrador:
                     plano.get("texto_comando") or plano.get("texto_filtrado") or texto
                 )
             self._notificar_ouvinte("ao_resposta", resultado)
+
+        def executar_depois() -> None:
+            from sistema_toke.gerenciador_janelas import usar_gerenciador
+            with self._lock_processamento, usar_gerenciador(self.gerenciador_janelas):
+                executar_agendado()
 
         agendado = self.agendador.agendar(
             executar_depois,

@@ -101,6 +101,11 @@ def interpretar_retorno_acao(retorno: Any) -> Dict[str, Any]:
     else:
         status = "falha"
 
+    if not executado and not confirmado and retorno.get("status") in {
+        "alvo_nao_encontrado", "ambiguo"
+    }:
+        status = retorno["status"]
+
     mensagem = retorno.get("mensagem")
     if not isinstance(mensagem, str) or not mensagem.strip():
         if status == "sucesso":
