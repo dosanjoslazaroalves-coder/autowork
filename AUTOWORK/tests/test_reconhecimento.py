@@ -66,8 +66,12 @@ def test_reconhecimento_converte_flac_sem_herdar_stderr_no_windows() -> None:
     recognizer = MagicMock(spec=sr.Recognizer)
     recognizer.recognize_google.side_effect = reconhecer
     servico = ServicoReconhecimento(recognizer)
+    flac = sr.get_flac_converter()
 
-    with patch("audio.reconhecimento.subprocess.run", wraps=subprocess.run) as converter:
+    with (
+        patch("audio.reconhecimento.sr.get_flac_converter", return_value=flac),
+        patch("audio.reconhecimento.subprocess.run", wraps=subprocess.run) as converter,
+    ):
         assert servico.transcrever(sr.AudioData(b"\0\0" * 1600, 16000, 2)) == "que horas são agora"
 
     converter.assert_called_once()
