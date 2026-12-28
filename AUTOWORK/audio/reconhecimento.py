@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import logging
+import subprocess
+import sys
 import time
 import re
 import audioop
@@ -11,6 +13,25 @@ import speech_recognition as sr
 from audio.config_captura import SEGMENTO_TRANSCRICAO, SOBREPOSICAO_TRANSCRICAO
 
 logger = logging.getLogger(__name__)
+
+
+class _TrechoAudio(sr.AudioData):
+    def get_flac_data(self, convert_rate=None, convert_width=None):
+        if sys.platform != "win32":
+            return super().get_flac_data(convert_rate, convert_width)
+
+        # O núcleo empacotado pode não ter um stderr herdável depois de
+        # inicializar o PortAudio. Dê ao conversor seus próprios canais.
+        if convert_width is None and self.sample_width > 3:
+            convert_width = 3
+        resultado = subprocess.run(
+            [sr.get_flac_converter(), "--stdout", "--totally-silent", "--best", "-"],
+            input=self.get_wav_data(convert_rate, convert_width),
+            capture_output=True,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+            check=True,
+        )
+        return resultado.stdout
 
 
 class ServicoReconhecimento:
@@ -43,7 +64,7 @@ class ServicoReconhecimento:
                 if silencios:
                     fim = silencios[-1] + 640
                     corte_em_silencio = True
-            yield sr.AudioData(dados[inicio:fim], 16000, 2), sobreposto
+            yield _TrechoAudio(dados[inicio:fim], 16000, 2), sobreposto
             if fim >= len(dados):
                 break
             sobreposto = not corte_em_silencio

@@ -1,6 +1,12 @@
 from __future__ import annotations
+
+import subprocess
+import sys
+from unittest.mock import MagicMock, patch
+
+import pytest
 import speech_recognition as sr
-from unittest.mock import MagicMock
+
 from audio.reconhecimento import ServicoReconhecimento
 
 def test_reconhecimento_sucesso() -> None:
@@ -49,3 +55,21 @@ def test_transcrever_sem_audio() -> None:
 
     assert servico.transcrever(None) is None
     mock_recognizer.recognize_google.assert_not_called()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Inicialização do conversor no Windows")
+def test_reconhecimento_converte_flac_sem_herdar_stderr_no_windows() -> None:
+    def reconhecer(audio, **_opcoes):
+        assert audio.get_flac_data(convert_width=2).startswith(b"fLaC")
+        return "que horas são agora"
+
+    recognizer = MagicMock(spec=sr.Recognizer)
+    recognizer.recognize_google.side_effect = reconhecer
+    servico = ServicoReconhecimento(recognizer)
+
+    with patch("audio.reconhecimento.subprocess.run", wraps=subprocess.run) as converter:
+        assert servico.transcrever(sr.AudioData(b"\0\0" * 1600, 16000, 2)) == "que horas são agora"
+
+    converter.assert_called_once()
+    assert converter.call_args.kwargs["capture_output"] is True
+    assert converter.call_args.kwargs["creationflags"] & subprocess.CREATE_NO_WINDOW
