@@ -15,7 +15,18 @@ async function freePort(){const server=http.createServer();await new Promise(res
   const log=fs.openSync(path.join(out,'ui-api.log'),'w');
   child=spawn(python,[path.join(root,'APP_AUTOWORK/python/api.py')],{cwd:root,windowsHide:true,env:{...process.env,AUTOWORK_API_HOST:'127.0.0.1',AUTOWORK_API_PORT:String(port),AUTOWORK_SESSION_TOKEN:token,AUTOWORK_STATE_DIR:data,AUTOWORK_CONFIG_FILE:path.join(data,'no-credentials.env'),AUTOWORK_TTS_ENABLED:'0',AUTOWORK_PARENT_PID:String(process.pid),CHAVE_API_INTERPRETADOR:'',GROQ_API_KEY:'',GOOGLE_API_KEY:'',GEMINI_API_KEY:'',AUTOWORK_GEMINI_ELEGIVEL:'false'},stdio:['pipe','ignore',log]});
   async function api(route,method='GET',body,key){const response=await fetch(`http://127.0.0.1:${port}${route}`,{method,headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json',...(key?{'Idempotency-Key':key}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(15000)});const value=await response.json();if(!response.ok)throw new Error(typeof value.detail==='string'?value.detail:JSON.stringify(value.detail));return value;}
-  for(let i=0;;i++){try{await api('/health');break;}catch(error){if(i>120)throw error;await delay(250);}}
+  const readyBy = Date.now() + 120000;
+  for (;;) {
+    try {
+      await api('/health');
+      break;
+    } catch (error) {
+      if (child.exitCode !== null || Date.now() >= readyBy) {
+        throw new Error(`Python API did not start. See ${path.join(out, 'ui-api.log')}.`, {cause: error});
+      }
+      await delay(250);
+    }
+  }
   server=http.createServer((req,res)=>{const pathname=new URL(req.url,'http://localhost').pathname;const file=path.resolve(web,'.'+(pathname==='/'?'/index.html':decodeURIComponent(pathname)));if(!file.startsWith(web+path.sep)){res.writeHead(403);return res.end();}try{res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.ttf')?'font/ttf':'text/html');res.end(fs.readFileSync(file));}catch{res.writeHead(404);res.end();}});
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   browser=await chromium.launch({channel:'msedge',headless:true,chromiumSandbox:true});const context=await browser.newContext({viewport:{width:1440,height:940}});const page=await context.newPage();page.setDefaultTimeout(15000);page.on('pageerror',error=>errors.push(error.message));
