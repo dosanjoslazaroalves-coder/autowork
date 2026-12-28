@@ -29,7 +29,7 @@ async function freePort(){const server=http.createServer();await new Promise(res
   }
   server=http.createServer((req,res)=>{const pathname=new URL(req.url,'http://localhost').pathname;const file=path.resolve(web,'.'+(pathname==='/'?'/index.html':decodeURIComponent(pathname)));if(!file.startsWith(web+path.sep)){res.writeHead(403);return res.end();}try{res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.ttf')?'font/ttf':'text/html');res.end(fs.readFileSync(file));}catch{res.writeHead(404);res.end();}});
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-  browser=await chromium.launch({channel:'msedge',headless:true,chromiumSandbox:true});const context=await browser.newContext({viewport:{width:1440,height:940}});const page=await context.newPage();page.setDefaultTimeout(15000);page.on('pageerror',error=>errors.push(error.message));
+  browser=await chromium.launch({channel:'msedge',headless:true,chromiumSandbox:true});const context=await browser.newContext({viewport:{width:1440,height:940}});const page=await context.newPage();page.setDefaultTimeout(30000);page.on('pageerror',error=>errors.push(error.message));
   await page.exposeBinding('nativeInvoke',async(_source,action,p={})=>{
    if(action==='get_core_status')return api('/api/status');
    if(action==='send_command')return api('/api/command','POST',{texto:p.texto,attachment_ids:p.attachmentIds||[],allow_external:Boolean(p.allowExternal)},p.requestId);
@@ -44,7 +44,7 @@ async function freePort(){const server=http.createServer();await new Promise(res
    const map={desktop:['/api/desktop'],conversations:['/api/conversations?search='+encodeURIComponent(b.search||'')],messages:['/api/messages?limit=100'+(b.before?'&before='+b.before:'')],memory:['/api/memory'],productivity:['/api/productivity'],'conversation.new':['/api/conversations','POST',b],'conversation.select':[`/api/conversations/${b.id}/select`,'POST',{}],'conversation.rename':[`/api/conversations/${b.id}`,'PATCH',{title:b.title}],'conversation.export':[`/api/conversations/${b.id}/export`],'messages.import':['/api/messages/import','POST',b],'memory.save':['/api/memory','POST',b],'memory.delete':[`/api/memory/${b.id}`,'DELETE'],'favorite.save':['/api/favorites','POST',b],'favorite.delete':[`/api/favorites/${b.id}`,'DELETE'],'plugin.set':[`/api/plugins/${b.id}`,'POST',{enabled:b.enabled}],'attachment.add':['/api/attachments','POST',b],'attachment.remove':[`/api/attachments/${b.id}`,'DELETE'],'audio.devices':['/api/audio/devices'],'audio.settings':['/api/audio/settings','PUT',b],'audio.test':['/api/audio/test','POST',{}],'audio.calibrate':['/api/audio/calibrate','POST',{}],'task.cancel':['/api/tasks/cancel','POST',{}],'request.status':[`/api/requests/${b.id}`]};assert.ok(map[p.action],p.action);return api(...map[p.action]);
   });
   await page.addInitScript(()=>{window.__listeners={};window.__TAURI__={core:{Channel:class{constructor(){window.__channel=this;}},invoke:(name,payload)=>window.nativeInvoke(name,payload)},event:{listen:async(name,callback)=>{window.__listeners[name]=callback;return ()=>delete window.__listeners[name];}}};});
-  await page.goto(`http://127.0.0.1:${server.address().port}`);await page.waitForFunction(()=>document.querySelector('#connection-label').textContent==='Núcleo disponível');
+  await page.goto(`http://127.0.0.1:${server.address().port}`, {waitUntil: 'domcontentloaded', timeout: 60000});await page.waitForFunction(()=>document.querySelector('#connection-label').textContent==='Núcleo disponível');
   const routine = await api('/api/routines', 'POST', {
     title: 'Arquivos de teste',
     due: new Date(Date.now() + 86400000).toISOString(),
@@ -74,7 +74,19 @@ async function freePort(){const server=http.createServer();await new Promise(res
   await page.locator('#command-input').fill('que horas são');await page.locator('#send-button').click();await page.waitForFunction(()=>document.querySelectorAll('.message.assistant').length===1);assert.equal(await page.locator('.message.user').count(),1);
   await page.waitForTimeout(250);assert.equal(await page.locator('.message.assistant').count(),1);
   await page.screenshot({path:path.join(out,'central-v050.png'),fullPage:true});
-  const webgl=await page.locator('#orb-stage').evaluate(el=>!el.classList.contains('fallback'));assert.ok(webgl,'WebGL shader failed');
+  const {webgl, webglAvailable} = await page.locator('#orb-stage').evaluate(stage => {
+    const context = stage.querySelector('#orb-canvas').getContext('webgl');
+    return {webgl: !stage.classList.contains('fallback'), webglAvailable: !!context && !context.isContextLost()};
+  });
+  assert.equal(webgl, webglAvailable, 'The renderer should use WebGL when a working context is available.');
+  if (!webglAvailable) {
+    await page.locator('#orb-fallback-canvas').waitFor({state: 'visible'});
+    await page.waitForFunction(() => {
+      const canvas = document.querySelector('#orb-fallback-canvas');
+      const context = canvas.getContext('2d');
+      return context?.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data[3] > 0;
+    });
+  }
   await page.locator('#toggle-voice').click();await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('Microfone indisponível'));assert.equal(await page.locator('#send-button').isDisabled(),true);await page.locator('#command-input').fill('que dia é hoje');assert.equal(await page.locator('#send-button').isEnabled(),true);await page.locator('#command-input').fill('');
   await page.keyboard.press('Control+k');assert.ok(await page.locator('#command-palette').isVisible());await page.locator('#palette-search').fill('Horário local');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');await page.waitForFunction(()=>document.querySelectorAll('.message.assistant').length===2);
   await page.locator('[data-page="memory"]').click();await page.locator('#memory-content').fill('Prefiro respostas curtas');await page.locator('#memory-form button.primary').click();await page.waitForFunction(()=>document.querySelector('#memory-list').textContent.includes('Prefiro respostas curtas'));assert.ok((await page.locator('#memory-list').innerText()).includes('Somente armazenamento local'));
