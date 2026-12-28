@@ -47,7 +47,7 @@ jobs:
         run: |
           $env:PLAYWRIGHT_PATH = "$env:RUNNER_TEMP/autowork-tools/node_modules/playwright-core"
           $script = (Resolve-Path ./AUTOWORK/APP_AUTOWORK/scripts/validate-installed-windows.ps1).Path
-          & $env:AUTOWORK_TEST_GSUDO --integrity Medium (Get-Command pwsh).Source -NoProfile -File $script
+          & $env:AUTOWORK_TEST_GSUDO --integrity Medium pwsh -NoProfile -File $script
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
