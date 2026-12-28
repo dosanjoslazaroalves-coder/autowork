@@ -72,4 +72,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -File APP_AUTOWORK/scripts/collect
 
 O processo oficial gera sidecar PyInstaller, Tauri/Rust e instalador NSIS. Obtenha separadamente o modelo Piper Faber em `AUTOWORK/models/piper`, conferindo a procedência e o hash em `AUTOWORK/APP_AUTOWORK/packaging/LICENSES/Faber-PROVENANCE.json`. O lançador de uma cópia de desenvolvimento não substitui o instalador.
 
+### GitHub Actions
+
+O workflow `AutoWork Windows` roda a suíte do desktop em Windows x64, incluindo as regressões da agenda e da conversão de horários. Também testa a edição de rotina no Edge com a API Python e empacota o instalador oficial. O artefato `autowork-windows-x64` contém o executável, `SHA256SUMS.txt` e `BUILD_INFO.json`, que registra o commit e as versões efetivas das dependências e ferramentas. A execução manual pelo Actions gera o mesmo artefato.
+
+Ao publicar uma release usando uma tag que corresponde à versão nos manifests, como `v0.5.3` ou `v0.5.3-preview.1` para a versão 0.5.3, o workflow testa e compila o commit marcado e anexa os arquivos em **Assets**. O instalador é gerado sem assinatura digital. O workflow preserva arquivos de release cujo conteúdo já corresponde ao build e interrompe a publicação se encontrar um arquivo de mesmo nome com conteúdo diferente.
+
+A pasta `tests/` na raiz cobre o código histórico. A conversão de fuso desse código tem uma falha conhecida e a suíte do desktop atual é executada a partir de `AUTOWORK/`.
+
 [Licenças e atribuições](https://github.com/dosanjoslazaroalves-coder/autowork/blob/v0.5.2-preview.1/AUTOWORK/APP_AUTOWORK/packaging/LICENSING.md) acompanham o pacote. Piper é GPL-3.0-or-later. Esta publicação não altera automaticamente a licença dos fontes do proprietário nem representa uma revisão jurídica da distribuição.

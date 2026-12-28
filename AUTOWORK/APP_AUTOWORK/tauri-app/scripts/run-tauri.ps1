@@ -2,13 +2,13 @@
   [ValidateSet("dev", "build")]
   [string]$Mode = "dev",
   [switch]$BuildSidecar,
-  [switch]$SkipSidecar
+  [switch]$SkipSidecar,
+  [switch]$Locked
 )
 
 $ErrorActionPreference = "Stop"
 $appRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $desktopRoot = (Resolve-Path (Join-Path $appRoot "..")).Path
-$tauriRoot = Join-Path $appRoot "src-tauri"
 
 $cargo = Get-Command cargo -ErrorAction SilentlyContinue
 if (-not $cargo -and (Test-Path -LiteralPath (Join-Path $env:USERPROFILE '.cargo\bin\cargo.exe'))) {
@@ -20,8 +20,10 @@ if (-not $cargo) {
 }
 
 $nativeCli = [bool](Get-Command cargo-tauri -ErrorAction SilentlyContinue)
+$localCli = Join-Path $desktopRoot "node_modules\.bin\tauri.cmd"
+$hasLocalCli = Test-Path -LiteralPath $localCli
 $localPnpm = Join-Path $desktopRoot "..\.tools\pnpm\node_modules\pnpm\bin\pnpm.cjs"
-if (-not $nativeCli -and -not (Get-Command pnpm -ErrorAction SilentlyContinue) -and -not (Test-Path -LiteralPath $localPnpm)) {
+if (-not $hasLocalCli -and -not $nativeCli -and -not (Get-Command pnpm -ErrorAction SilentlyContinue) -and -not (Test-Path -LiteralPath $localPnpm)) {
   throw "Tauri CLI ausente. Instale cargo tauri ou disponibilize pnpm para usar o CLI oficial."
 }
 
@@ -31,11 +33,14 @@ if (($Mode -eq "build" -or $BuildSidecar) -and -not $SkipSidecar) {
   if ($LASTEXITCODE -ne 0) { throw "A compilação do sidecar Python falhou." }
 }
 
+$cliArguments = @($Mode)
+if ($Locked) { $cliArguments += @('--', '--locked') }
 Push-Location $appRoot
 try {
-  if ($nativeCli) { & cargo tauri $Mode }
-  elseif (Test-Path -LiteralPath $localPnpm) { & node $localPnpm dlx '@tauri-apps/cli@2.13.0' $Mode }
-  else { & pnpm dlx '@tauri-apps/cli@2.13.0' $Mode }
+  if ($hasLocalCli) { & $localCli @cliArguments }
+  elseif ($nativeCli) { & cargo tauri @cliArguments }
+  elseif (Test-Path -LiteralPath $localPnpm) { & node $localPnpm dlx '@tauri-apps/cli@2.13.0' @cliArguments }
+  else { & pnpm dlx '@tauri-apps/cli@2.13.0' @cliArguments }
   if ($LASTEXITCODE -ne 0) { throw "O comando Tauri terminou com código $LASTEXITCODE." }
 }
 finally { Pop-Location }
