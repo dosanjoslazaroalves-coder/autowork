@@ -1,6 +1,54 @@
 import {api} from './bridge.js';
 import {$,node,button,notice} from './dom.js';
+const form = $('#routine-form');
+const actionsInput = $('#routine-actions');
+const actionsLabel = $('#routine-actions-label');
+const actionsNotice = $('#routine-actions-note');
+const saveButton = $('#routine-save');
+let editing = null;
 let loading=false;
+
+function readForm() {
+  return {
+    title: $('#routine-title').value,
+    description: $('#routine-description').value,
+    due: $('#routine-due').value,
+    reminder: Number($('#routine-reminder').value),
+    recurrence: $('#routine-repeat').value,
+    actionText: actionsInput.value,
+  };
+}
+
+function editRoutine(item) {
+  const due = item.due ? new Date(item.due) : null;
+  $('#routine-title').value = item.title;
+  $('#routine-description').value = item.description;
+  $('#routine-due').value = due
+    ? new Date(due.getTime() - due.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+    : '';
+  $('#routine-reminder').value = item.reminder;
+  $('#routine-repeat').value = item.recurrence;
+  const structured = item.actions.some(action => action.kind !== 'command');
+  actionsInput.readOnly = structured;
+  actionsInput.value = structured
+    ? JSON.stringify(item.actions, null, 2)
+    : item.actions.map(action => action.text).join('\n');
+  actionsLabel.textContent = structured ? 'Ações do plano' : 'Ações: um comando por linha';
+  actionsNotice.hidden = !structured;
+  saveButton.textContent = 'Salvar alterações';
+  editing = { item, original: readForm() };
+  $('#routine-title').focus();
+}
+
+function resetForm() {
+  form.reset();
+  editing = null;
+  actionsInput.readOnly = false;
+  actionsLabel.textContent = 'Ações: um comando por linha';
+  actionsNotice.hidden = true;
+  saveButton.textContent = 'Salvar plano para revisão';
+}
+
 async function refresh(){
   if(loading)return;loading=true;
   try{
@@ -12,7 +60,7 @@ async function refresh(){
       if(item.state==='aguardando_confirmacao')box.append(button('Confirmar este plano',async()=>{try{await change('confirmar');}catch(e){notice(e);}}));
       if(!['executando','concluido','cancelado','incerto'].includes(item.state)){
         box.append(button('Cancelar',()=>change('cancelar').catch(notice)),button('Concluir tarefa',()=>change('concluir').catch(notice)));
-        box.append(button('Editar plano',()=>{$('#routine-id').value=item.id;$('#routine-title').value=item.title;$('#routine-description').value=item.description;$('#routine-repeat').value=item.recurrence;$('#routine-actions').value=item.actions.map(a=>a.text||'').join('\n');$('#routine-due').value=item.due?new Date(new Date(item.due).getTime()-new Date(item.due).getTimezoneOffset()*60000).toISOString().slice(0,16):'';notice('Editar ações de arquivo exige nova prévia pelo campo de pedido.');}));
+        box.append(button('Editar plano', () => editRoutine(item)));
       }
       if(['concluido','erro'].includes(item.state))box.append(button('Preparar desfazer movimentações',()=>change('desfazer').catch(notice)));
       return box;
@@ -22,9 +70,41 @@ async function refresh(){
 }
 $('#routine-refresh').addEventListener('click',refresh);
 $('#routine-plan').addEventListener('submit',async e=>{e.preventDefault();try{await api('routine.plan',{text:$('#routine-request').value});await refresh();}catch(err){notice(err);}});
-$('#routine-form').addEventListener('submit',async e=>{e.preventDefault();try{
-  await api('routine.save',{id:$('#routine-id').value||null,title:$('#routine-title').value,description:$('#routine-description').value,due:$('#routine-due').value?new Date($('#routine-due').value).toISOString():null,recurrence:$('#routine-repeat').value,reminder:Number($('#routine-reminder')?.value||0),actions:$('#routine-actions').value.split('\n').filter(x=>x.trim()).map(text=>({kind:'command',text}))});$('#routine-form').reset();await refresh();
-}catch(err){notice(err);}});
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  const currentEdit = editing;
+  const original = currentEdit?.original;
+  const draft = readForm();
+  const { title, description, due, reminder, recurrence, actionText } = draft;
+  try {
+    const titleOnly = original && Object.entries(draft).every(
+      ([field, value]) => field === 'title' || value === original[field],
+    );
+    if (titleOnly) {
+      if (title !== original.title) {
+        await api('routine.change', { id: currentEdit.item.id, operation: 'renomear', title });
+      }
+    } else {
+      const keepActions = original && (actionsInput.readOnly || actionText === original.actionText);
+      const keepDue = original && due === original.due;
+      await api('routine.save', {
+        id: currentEdit?.item.id ?? null,
+        title,
+        description,
+        due: keepDue ? currentEdit.item.due : due ? new Date(due).toISOString() : null,
+        recurrence,
+        reminder,
+        actions: keepActions
+          ? currentEdit.item.actions
+          : actionText.split('\n').filter(text => text.trim()).map(text => ({ kind: 'command', text })),
+      });
+    }
+    if (editing === currentEdit) resetForm();
+    await refresh();
+  } catch (error) {
+    notice(error);
+  }
+});
 $('#alias-form').addEventListener('submit',async e=>{e.preventDefault();try{await api('routine.alias',{name:$('#alias-name').value,kind:$('#alias-kind').value,target:$('#alias-target').value,program:$('#alias-program').value});await refresh();}catch(err){notice(err);}});
 document.querySelector('[data-page="routines"]').addEventListener('click',refresh);
 setInterval(()=>{if(!$('#page-routines').hidden)void refresh();},10000);

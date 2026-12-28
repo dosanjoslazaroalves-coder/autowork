@@ -4,6 +4,7 @@ import io
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
@@ -235,6 +236,37 @@ def test_routines_api_persists_confirmation_and_cancel(client):
     plan=client.post('/api/routines/plan',json={'text':'Feche o Chrome'}).json()
     assert plan['state']=='aguardando_confirmacao' and plan['actions'][0]['kind']=='command'
     assert client.post('/api/routines/change',json={'id':plan['id'],'operation':'cancelar'}).json()['state']=='cancelado'
+
+
+def test_renomear_rotina_preserva_plano_confirmado(client):
+    due = (datetime.now(timezone.utc) + timedelta(days=1)).replace(second=37)
+    payload = {
+        'title': 'Organizar arquivos',
+        'description': 'Plano de teste',
+        'due': due.isoformat(),
+        'recurrence': 'semanal',
+        'reminder': 15,
+        'actions': [
+            {'kind': 'files', 'operations': [
+                {'operation': 'move', 'source': 'origem.txt', 'destination': 'destino.txt', 'fingerprint': 'teste'},
+            ]},
+            {'kind': 'command', 'text': 'Que horas são?'},
+        ],
+    }
+    created = client.post('/api/routines', json=payload)
+    assert created.status_code == 200
+    routine_id = created.json()['id']
+    confirmed = client.post('/api/routines/change', json={'id': routine_id, 'operation': 'confirmar'})
+    assert confirmed.json()['state'] == 'pendente'
+    before = next(item for item in client.get('/api/routines').json()['items'] if item['id'] == routine_id)
+
+    renamed = client.post('/api/routines/change', json={
+        'id': routine_id, 'operation': 'renomear', 'title': 'Organizar arquivos de trabalho',
+    })
+
+    assert renamed.status_code == 200
+    after = next(item for item in client.get('/api/routines').json()['items'] if item['id'] == routine_id)
+    assert after == before | {'title': 'Organizar arquivos de trabalho'}
 
 
 def test_stored_voice_defaults_migrate_but_custom_values_survive(client):

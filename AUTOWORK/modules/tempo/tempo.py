@@ -11,7 +11,7 @@ _DIAS = ("segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta
 
 def _resolver_tz(local: str) -> str:
     try:
-        loc = resolver_localidade(local)
+        loc = resolver_localidade(local, com_coordenadas=False)
         return loc["timezone"]
     except LocalizacaoError:
         # Tenta interpretar como timezone direto (ex: "America/Sao_Paulo")
@@ -94,9 +94,11 @@ def consultar_horario(local: str = "Brasil", agora: datetime | None = None) -> d
             "erro": "erro_inesperado"
         }
 
-def converter_horario(hora: str, origem: str, destino: str) -> dict:
+def converter_horario(
+    hora: str, origem: str, destino: str, data: str | None = None, agora: datetime | None = None,
+) -> dict:
     try:
-        base = datetime.strptime(hora, "%H:%M" if ":" in hora else "%H")
+        hora_local = datetime.strptime(hora, "%H:%M" if ":" in hora else "%H").time()
     except ValueError:
         return {
             "sucesso": False,
@@ -107,16 +109,38 @@ def converter_horario(hora: str, origem: str, destino: str) -> dict:
         }
         
     try:
-        tz_origem = _resolver_tz(origem)
-        tz_destino = _resolver_tz(destino)
-        
-        convertido = base.replace(tzinfo=ZoneInfo(tz_origem)).astimezone(ZoneInfo(tz_destino))
-        
+        fuso_origem = ZoneInfo(_resolver_tz(origem))
+        fuso_destino = ZoneInfo(_resolver_tz(destino))
+        if data is None:
+            data_origem = (agora or datetime.now(timezone.utc)).astimezone(fuso_origem).date()
+        else:
+            formato = "%d/%m/%Y" if "/" in data else "%Y-%m-%d"
+            try:
+                data_origem = datetime.strptime(data, formato).date()
+            except ValueError as exc:
+                raise ValueError(f"Data inválida: {data}. Use DD/MM/AAAA ou AAAA-MM-DD.") from exc
+
+        instante = datetime.combine(data_origem, hora_local, tzinfo=fuso_origem)
+        if instante.utcoffset() != instante.replace(fold=1).utcoffset():
+            volta = instante.astimezone(timezone.utc).astimezone(fuso_origem)
+            if volta.replace(tzinfo=None) != instante.replace(tzinfo=None):
+                raise ValueError(f"O horário {instante:%H:%M de %d/%m/%Y} não existe em {origem.title()} devido à transição do fuso.")
+            raise ValueError(f"O horário {instante:%H:%M de %d/%m/%Y} ocorre duas vezes em {origem.title()} devido à transição do fuso.")
+
+        convertido = instante.astimezone(fuso_destino)
         return {
             "sucesso": True,
             "acao": "converter_horario",
-            "dados": {"origem": hora, "convertido": convertido.strftime("%H:%M")},
-            "mensagem": f"{hora} em {origem.title()} corresponde a {convertido:%H:%M} em {destino.title()}.",
+            "dados": {
+                "origem": hora,
+                "convertido": convertido.strftime("%H:%M"),
+                "data_origem": data_origem.isoformat(),
+                "data_destino": convertido.date().isoformat(),
+            },
+            "mensagem": (
+                f"{instante:%H:%M de %d/%m/%Y} em {origem.title()} corresponde a "
+                f"{convertido:%H:%M de %d/%m/%Y} em {destino.title()}."
+            ),
             "erro": None
         }
     except Exception as e:

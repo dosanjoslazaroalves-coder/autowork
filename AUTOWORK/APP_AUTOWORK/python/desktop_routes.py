@@ -74,7 +74,10 @@ def make_router(service, store, operation_gate):
 
     @router.post('/routines/change')
     def change_routine(value: dict):
-        return agenda().update(value['id'],value['operation'])
+        schedule = agenda()
+        if value['operation'] == 'renomear':
+            return schedule.rename(value['id'], value.get('title'))
+        return schedule.update(value['id'], value['operation'])
 
     @router.post('/routines/alias')
     def save_alias(value: dict):

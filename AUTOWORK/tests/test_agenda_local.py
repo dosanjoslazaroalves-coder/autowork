@@ -1,4 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime,timedelta,timezone
+from threading import Event
 from unittest.mock import Mock
 import json
 import pytest
@@ -10,7 +12,12 @@ def agenda(tmp_path):
     clock=Mock(return_value=datetime(2026,12,4,10,tzinfo=timezone(timedelta(hours=-3))))
     a=AgendaLocal(tmp_path,Mock(return_value={'status':'sucesso'}),clock)
     yield a
-    a.stop.set();a.db.close()
+    a.stop.set()
+    for thread in (a.thread, a.worker):
+        if thread is not None:
+            thread.join(timeout=5)
+            assert not thread.is_alive()
+    a.db.close()
 
 @pytest.mark.parametrize('text,seconds', [('Daqui a um minuto abra Chrome',60),('Abra Chrome em cinco minutos',300),('Daqui a meia hora abra Chrome',1800),('Hoje às 18 horas abra Chrome',28800),('Amanhã às 14 horas abra Chrome',100800)])
 def test_horarios(agenda,text,seconds):
@@ -35,8 +42,119 @@ def test_agendar_cancelar_e_ambiguidade(agenda):
 
 def test_recorrencia_e_duplicidade(agenda):
     a=agenda.save('Rotina',[{'kind':'command','text':'abra chrome'}],(agenda.clock()+timedelta(seconds=1)).isoformat(),'diaria');agenda.update(a['id'],'confirmar')
-    agenda.clock.return_value+=timedelta(seconds=1);agenda.tick();agenda.tick();assert agenda.execute.call_count==1
+    agenda.clock.return_value+=timedelta(seconds=1);agenda.tick();agenda.tick()
+    assert agenda.run()['state']=='concluido'
+    assert agenda.run()['state']=='ignorado'
+    assert agenda.execute.call_count==1
     assert len(agenda.list())==2 and any(r['state']=='pendente' for r in agenda.list())
+
+
+def test_rotinas_proximas_executam_em_ordem_apos_espera_na_fila(agenda):
+    iniciou_primeira = Event()
+    liberar_primeira = Event()
+    iniciou_segunda = Event()
+
+    def executar_consulta(texto):
+        if texto == 'Primeira consulta':
+            iniciou_primeira.set()
+            assert liberar_primeira.wait(timeout=5)
+        else:
+            iniciou_segunda.set()
+        return {'status': 'sucesso'}
+
+    agenda.execute.side_effect = executar_consulta
+    agora = agenda.clock()
+    for segundos, nome in enumerate(('Primeira consulta', 'Segunda consulta'), start=1):
+        rotina = agenda.save(
+            nome, [{'kind': 'command', 'text': nome}],
+            due=(agora + timedelta(seconds=segundos)).isoformat(),
+        )
+        agenda.update(rotina['id'], 'confirmar')
+    agenda.start()
+    try:
+        agenda.clock.return_value = agora + timedelta(seconds=1)
+        agenda.tick()
+        assert iniciou_primeira.wait(timeout=5)
+        for segundo in range(2, 9):
+            agenda.clock.return_value = agora + timedelta(seconds=segundo)
+            agenda.tick()
+        assert not iniciou_segunda.is_set()
+        assert [rotina['state'] for rotina in agenda.list()] == ['executando', 'pendente']
+        liberar_primeira.set()
+        assert iniciou_segunda.wait(timeout=5)
+    finally:
+        liberar_primeira.set()
+        agenda.stop.set()
+        agenda.worker.join(timeout=5)
+
+    assert [chamada.args[0] for chamada in agenda.execute.call_args_list] == [
+        'Primeira consulta', 'Segunda consulta',
+    ]
+    assert [rotina['state'] for rotina in agenda.list()] == ['concluido', 'concluido']
+
+
+def test_rotina_na_fila_pode_ser_cancelada(agenda):
+    due = (agenda.clock() + timedelta(seconds=1)).isoformat()
+    rotina = agenda.save('Consulta', [{'kind': 'command', 'text': 'Que horas são?'}], due=due)
+    agenda.update(rotina['id'], 'confirmar')
+    agenda.clock.return_value += timedelta(seconds=1)
+    agenda.tick()
+
+    agenda.update(rotina['id'], 'cancelar')
+
+    assert agenda.run()['state'] == 'ignorado'
+    assert agenda.list()[0]['state'] == 'cancelado'
+    agenda.execute.assert_not_called()
+
+
+def test_rotina_remarcada_invalida_entrada_anterior_na_fila(agenda):
+    due = (agenda.clock() + timedelta(seconds=1)).isoformat()
+    rotina = agenda.save('Consulta', [{'kind': 'command', 'text': 'Que horas são?'}], due=due)
+    agenda.update(rotina['id'], 'confirmar')
+    agenda.clock.return_value += timedelta(seconds=1)
+    agenda.tick()
+
+    nova_data = agenda.clock() + timedelta(seconds=3)
+    agenda.save(
+        rotina['title'], rotina['actions'], due=nova_data.isoformat(), id=rotina['id'],
+    )
+    agenda.update(rotina['id'], 'confirmar')
+    assert agenda.run()['state'] == 'ignorado'
+    agenda.execute.assert_not_called()
+
+    agenda.clock.return_value = nova_data
+    agenda.tick()
+    assert agenda.run()['state'] == 'concluido'
+    agenda.execute.assert_called_once_with('Que horas são?')
+
+
+def test_confirmacao_imediata_em_espera_nao_adianta_rotina_remarcada(agenda, monkeypatch):
+    rotina = agenda.save('Consulta', [{'kind': 'command', 'text': 'Que horas são?'}])
+    entrou_em_run = Event()
+    run = agenda.run
+
+    def sinalizar_execucao(*args, **kwargs):
+        entrou_em_run.set()
+        return run(*args, **kwargs)
+
+    monkeypatch.setattr(agenda, 'run', sinalizar_execucao)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with agenda._execution_lock:
+            confirmacao = pool.submit(agenda.update, rotina['id'], 'confirmar')
+            assert entrou_em_run.wait(timeout=5)
+            nova_data = agenda.clock() + timedelta(seconds=2)
+            agenda.save(
+                rotina['title'], rotina['actions'], due=nova_data.isoformat(), id=rotina['id'],
+            )
+            agenda.update(rotina['id'], 'confirmar')
+        assert confirmacao.result(timeout=5)['state'] == 'ignorado'
+
+    agenda.execute.assert_not_called()
+    agenda.clock.return_value = nova_data
+    agenda.tick()
+    assert agenda.run()['state'] == 'concluido'
+    agenda.execute.assert_called_once_with('Que horas são?')
+
 
 def test_atrasada_reabertura_e_suspensao(tmp_path,agenda):
     a=agenda.save('Agendada',due=(agenda.clock()+timedelta(seconds=1)).isoformat());agenda.update(a['id'],'confirmar');agenda.clock.return_value+=timedelta(minutes=1);agenda.tick();assert agenda.list()[0]['state']=='atrasado'
@@ -107,6 +225,19 @@ def test_chamada_energia_simulada_depois_confirmacao(agenda,monkeypatch):
 
 def test_timezone_e_tarefa_atrasada_em_reinicio(tmp_path):
     clock=Mock(return_value=datetime(2026,12,4,10,tzinfo=timezone(timedelta(hours=-3))))
-    a=AgendaLocal(tmp_path,Mock(),clock);r=a.save('UTC',due='2026-12-04T13:01:00+00:00');a.update(r['id'],'confirmar');a.db.close()
-    clock.return_value+=timedelta(minutes=2);a=AgendaLocal(tmp_path,Mock(),clock)
-    assert a.list()[0]['state']=='atrasado';a.execute.assert_not_called();a.db.close()
+    a=AgendaLocal(tmp_path,Mock(),clock);r=a.save('UTC',due='2026-12-04T13:01:00+00:00');a.update(r['id'],'confirmar')
+    clock.return_value += timedelta(seconds=59)
+    a.tick()
+    clock.return_value += timedelta(seconds=1)
+    a.tick()
+    a.db.close()
+
+    a = AgendaLocal(tmp_path, Mock(), clock)
+    try:
+        assert a.list()[0]['state'] == 'atrasado'
+        assert a.run()['state'] == 'ignorado'
+        with pytest.raises(ValueError, match='edite o horário'):
+            a.update(r['id'], 'confirmar')
+        a.execute.assert_not_called()
+    finally:
+        a.db.close()
