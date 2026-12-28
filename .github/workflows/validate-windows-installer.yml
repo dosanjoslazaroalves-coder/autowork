@@ -1,0 +1,41 @@
+name: Validate the installed AutoWork on a clean Windows VM
+
+on:
+  push:
+    branches: [codex/validate-windows-installer]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  installed:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: autowork-windows-x64
+          run-id: 52315119084
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/autowork-input
+      - name: Prepare browser automation
+        shell: pwsh
+        run: npm install --prefix "$env:RUNNER_TEMP/autowork-tools" --ignore-scripts --no-audit --no-fund --save-exact playwright-core@1.66.1
+      - name: Install, exercise the native desktop and uninstall
+        shell: pwsh
+        run: |
+          $env:PLAYWRIGHT_PATH = "$env:RUNNER_TEMP/autowork-tools/node_modules/playwright-core"
+          ./AUTOWORK/APP_AUTOWORK/scripts/validate-installed-windows.ps1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: autowork-installed-windows-evidence
+          path: ${{ runner.temp }}/autowork-validation/*
+          if-no-files-found: warn
