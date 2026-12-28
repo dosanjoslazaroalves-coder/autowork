@@ -66,6 +66,7 @@ jobs:
       - name: Run desktop UI regressions in Edge
         env:
           AUTOWORK_UI_REPORT_DIR: ${{ runner.temp }}/autowork-ui-report
+          AUTOWORK_UI_RENDERER: canvas
         run: pnpm --dir APP_AUTOWORK run test:ui
 
       - name: Verify release version

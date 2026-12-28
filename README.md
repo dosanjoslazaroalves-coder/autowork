@@ -74,7 +74,7 @@ O processo oficial gera sidecar PyInstaller, Tauri/Rust e instalador NSIS. Obten
 
 ### GitHub Actions
 
-O workflow `AutoWork Windows` roda a suíte do desktop em Windows x64, incluindo as regressões da agenda e da conversão de horários. Também testa a edição de rotina no Edge com a API Python e empacota o instalador oficial. O artefato `autowork-windows-x64` contém o executável, `SHA256SUMS.txt` e `BUILD_INFO.json`, que registra o commit e as versões efetivas das dependências e ferramentas. A execução manual pelo Actions gera o mesmo artefato.
+O workflow `AutoWork Windows` roda a suíte do desktop em Windows x64, incluindo as regressões da agenda e da conversão de horários. Também testa a edição de rotina no Edge com a API Python e empacota o instalador oficial. O teste da interface no runner usa o modo Canvas para validar a renderização sem WebGL. O artefato `autowork-windows-x64` contém o executável, `SHA256SUMS.txt` e `BUILD_INFO.json`, que registra o commit e as versões efetivas das dependências e ferramentas. A execução manual pelo Actions gera o mesmo artefato.
 
 Ao publicar uma release usando uma tag que corresponde à versão nos manifests, como `v0.5.3` ou `v0.5.3-preview.1` para a versão 0.5.3, o workflow testa e compila o commit marcado e anexa os arquivos em **Assets**. O instalador é gerado sem assinatura digital. O workflow preserva arquivos de release cujo conteúdo já corresponde ao build e interrompe a publicação se encontrar um arquivo de mesmo nome com conteúdo diferente.
 

@@ -5,6 +5,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright-core');
 const root=path.resolve(__dirname,'../..'),web=path.join(root,'APP_AUTOWORK/tauri-app/web');
 const out=process.env.AUTOWORK_UI_REPORT_DIR||path.join(root,'APP_AUTOWORK/docs/mission07');
 const python=process.env.PYTHON_EXECUTABLE||path.join(root,'.venv/Scripts/python.exe');
+const expectCanvas = process.env.AUTOWORK_UI_RENDERER === 'canvas';
 const data=fs.mkdtempSync(path.join(os.tmpdir(),'autowork-v050-ui-'));const token=randomUUID();
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function freePort(){const server=http.createServer();await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const port=server.address().port;await new Promise(resolve=>server.close(resolve));return port;}
@@ -29,7 +30,13 @@ async function freePort(){const server=http.createServer();await new Promise(res
   }
   server=http.createServer((req,res)=>{const pathname=new URL(req.url,'http://localhost').pathname;const file=path.resolve(web,'.'+(pathname==='/'?'/index.html':decodeURIComponent(pathname)));if(!file.startsWith(web+path.sep)){res.writeHead(403);return res.end();}try{res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.ttf')?'font/ttf':'text/html');res.end(fs.readFileSync(file));}catch{res.writeHead(404);res.end();}});
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-  browser=await chromium.launch({channel:'msedge',headless:true,chromiumSandbox:true});const context=await browser.newContext({viewport:{width:1440,height:940}});const page=await context.newPage();page.setDefaultTimeout(30000);page.on('pageerror',error=>errors.push(error.message));
+  browser = await chromium.launch({
+    channel: 'msedge',
+    headless: true,
+    chromiumSandbox: true,
+    args: expectCanvas ? ['--disable-webgl'] : [],
+  });
+  const context=await browser.newContext({viewport:{width:1440,height:940}});const page=await context.newPage();page.setDefaultTimeout(30000);page.on('pageerror',error=>errors.push(error.message));
   await page.exposeBinding('nativeInvoke',async(_source,action,p={})=>{
    if(action==='get_core_status')return api('/api/status');
    if(action==='send_command')return api('/api/command','POST',{texto:p.texto,attachment_ids:p.attachmentIds||[],allow_external:Boolean(p.allowExternal)},p.requestId);
@@ -74,12 +81,9 @@ async function freePort(){const server=http.createServer();await new Promise(res
   await page.locator('#command-input').fill('que horas são');await page.locator('#send-button').click();await page.waitForFunction(()=>document.querySelectorAll('.message.assistant').length===1);assert.equal(await page.locator('.message.user').count(),1);
   await page.waitForTimeout(250);assert.equal(await page.locator('.message.assistant').count(),1);
   await page.screenshot({path:path.join(out,'central-v050.png'),fullPage:true});
-  const {webgl, webglAvailable} = await page.locator('#orb-stage').evaluate(stage => {
-    const context = stage.querySelector('#orb-canvas').getContext('webgl');
-    return {webgl: !stage.classList.contains('fallback'), webglAvailable: !!context && !context.isContextLost()};
-  });
-  assert.equal(webgl, webglAvailable, 'The renderer should use WebGL when a working context is available.');
-  if (!webglAvailable) {
+  const webgl = await page.locator('#orb-stage').evaluate(stage => !stage.classList.contains('fallback'));
+  assert.equal(webgl, !expectCanvas, expectCanvas ? 'Canvas fallback did not activate.' : 'WebGL shader failed.');
+  if (expectCanvas) {
     await page.locator('#orb-fallback-canvas').waitFor({state: 'visible'});
     await page.waitForFunction(() => {
       const canvas = document.querySelector('#orb-fallback-canvas');
