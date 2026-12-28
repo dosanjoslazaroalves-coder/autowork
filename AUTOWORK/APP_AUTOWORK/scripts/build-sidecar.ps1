@@ -89,6 +89,7 @@ $buildArguments = @(
 & $python (Join-Path $PSScriptRoot 'collect-licenses.py')
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao coletar avisos de dependências.' }
 $buildLog = if ($OutputDirectory) { Join-Path $distPath 'sidecar-build.log' } else { Join-Path $appRoot '.tmp\sidecar-v050-build.log' }
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $buildLog) | Out-Null
 $previousErrorPreference = $ErrorActionPreference
 try {
   # Windows PowerShell wraps native stderr (including INFO) as ErrorRecord.

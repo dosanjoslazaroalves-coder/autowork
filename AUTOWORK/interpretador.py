@@ -29,6 +29,20 @@ _PALAVRAS_NUMERO = {
     "nove": 9, "dez": 10, "onze": 11, "doze": 12, "treze": 13,
     "quatorze": 14, "quinze": 15, "vinte": 20, "trinta": 30,
 }
+_CONVERSAO_HORARIO = re.compile(
+    r"(?:(?:autowork|auto-work|auto\s*work|work)\b[,: ]*)?"
+    r"(?:(?:por favor|favor)[, ]+)?"
+    r"(?:converta|converter|converte)\s+"
+    r"(?P<hora>\d{1,2}(?::\d{2}|h\d{0,2})?)(?:\s+horas?)?\s+"
+    r"(?:de|do|da|em|no|na)\s+(?P<origem>.+?)\s+para\s+"
+    r"(?:(?:o hor[aá]rio d[aeo]|o|a)\s+)?(?P<destino>.+)",
+    re.IGNORECASE,
+)
+_DATA_CONVERSAO = re.compile(
+    r"[, ]+(?:(?:em|no dia|dia)\s+)?"
+    r"(?P<data>\d{1,2}/\d{1,2}/\d{4}|\d{4}-\d{2}-\d{2})$",
+    re.IGNORECASE,
+)
 
 
 def _sem_acentos(texto: str) -> str:
@@ -36,6 +50,25 @@ def _sem_acentos(texto: str) -> str:
         c for c in unicodedata.normalize("NFD", str(texto or ""))
         if unicodedata.category(c) != "Mn"
     ).casefold()
+
+
+def _reconhecer_conversao_horario(texto: str) -> dict[str, Any] | None:
+    frase = " ".join(texto.split()).rstrip(" ?!.,")
+    conversao = _CONVERSAO_HORARIO.fullmatch(frase)
+    if conversao is None:
+        return None
+
+    parametros = conversao.groupdict()
+    parametros["hora"] = parametros["hora"].lower().rstrip("h").replace("h", ":")
+    parametros["origem"] = parametros["origem"].rstrip(", ")
+    for local in ("origem", "destino"):
+        data = _DATA_CONVERSAO.search(parametros[local])
+        if data:
+            parametros[local] = parametros[local][:data.start()].strip()
+            parametros["data"] = data["data"]
+            break
+    parametros["texto_original"] = texto
+    return _intencao("converter_horario", parametros, tipo="hora")
 
 
 def _extrair_alvo_catalogado(texto: str) -> tuple[str, str] | None:
@@ -226,6 +259,10 @@ def interpretar(texto: Any, contexto: Mapping[str, Any] | None = None) -> dict[s
                 "confianca": 0.0, "falar": True,
                 "mensagem": "Não executei a solicitação. Pode esclarecer o que deseja fazer?"}
 
+    conversao = _reconhecer_conversao_horario(texto_original)
+    if conversao is not None:
+        return conversao
+
     if contexto:
         from core.contexto_execucao import ContextoExecucao
         contexto_sessao = ContextoExecucao()
@@ -409,18 +446,6 @@ def interpretar(texto: Any, contexto: Mapping[str, Any] | None = None) -> dict[s
         return _intencao("diferenca_horario", {
             "origem": partes.group(1).strip() if partes else "Brasil",
             "destino": partes.group(2).strip() if partes else "Japão",
-            "texto_original": texto_original,
-        }, tipo="hora")
-
-    # Conversão de Horário
-    conversao = re.search(
-        r"converta\s+(\d{1,2}(?::\d{2})?)\s+horas?\s+d[aoe]\s+(.+?)\s+para\s+(.+)$",
-        frase,
-    )
-    if conversao:
-        destino = re.sub(r"^o horário do |^o horario do |^as ", "", conversao.group(3))
-        return _intencao("converter_horario", {
-            "hora": conversao.group(1), "origem": conversao.group(2).strip(), "destino": destino.strip(),
             "texto_original": texto_original,
         }, tipo="hora")
 

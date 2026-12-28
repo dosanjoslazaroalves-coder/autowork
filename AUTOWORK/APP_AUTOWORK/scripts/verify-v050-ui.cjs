@@ -1,8 +1,11 @@
 // Real Python API + browser UI. Tauri IPC is adapted here; native IPC is tested separately.
 const path=require('node:path'),fs=require('node:fs'),http=require('node:http'),os=require('node:os');
 const {spawn}=require('node:child_process');const assert=require('node:assert/strict');const {randomUUID}=require('node:crypto');
-const {chromium}=require(process.env.PLAYWRIGHT_PATH||path.resolve(path.dirname(process.execPath),'../node_modules/playwright'));
-const root=path.resolve(__dirname,'../..'),web=path.join(root,'APP_AUTOWORK/tauri-app/web'),out=path.join(root,'APP_AUTOWORK/docs/mission07');
+const {chromium}=require(process.env.PLAYWRIGHT_PATH||'playwright-core');
+const root=path.resolve(__dirname,'../..'),web=path.join(root,'APP_AUTOWORK/tauri-app/web');
+const out=process.env.AUTOWORK_UI_REPORT_DIR||path.join(root,'APP_AUTOWORK/docs/mission07');
+const python=process.env.PYTHON_EXECUTABLE||path.join(root,'.venv/Scripts/python.exe');
+const expectCanvas = process.env.AUTOWORK_UI_RENDERER === 'canvas';
 const data=fs.mkdtempSync(path.join(os.tmpdir(),'autowork-v050-ui-'));const token=randomUUID();
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function freePort(){const server=http.createServer();await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const port=server.address().port;await new Promise(resolve=>server.close(resolve));return port;}
@@ -11,12 +14,29 @@ async function freePort(){const server=http.createServer();await new Promise(res
  try{
   fs.mkdirSync(out,{recursive:true});const port=await freePort();
   const log=fs.openSync(path.join(out,'ui-api.log'),'w');
-  child=spawn(path.join(root,'.venv/Scripts/python.exe'),[path.join(root,'APP_AUTOWORK/python/api.py')],{cwd:root,windowsHide:true,env:{...process.env,AUTOWORK_API_HOST:'127.0.0.1',AUTOWORK_API_PORT:String(port),AUTOWORK_SESSION_TOKEN:token,AUTOWORK_STATE_DIR:data,AUTOWORK_TTS_ENABLED:'0',AUTOWORK_PARENT_PID:String(process.pid),GROQ_API_KEY:'',GEMINI_API_KEY:'',AUTOWORK_GEMINI_ELEGIVEL:'false'},stdio:['pipe','ignore',log]});
+  child=spawn(python,[path.join(root,'APP_AUTOWORK/python/api.py')],{cwd:root,windowsHide:true,env:{...process.env,AUTOWORK_API_HOST:'127.0.0.1',AUTOWORK_API_PORT:String(port),AUTOWORK_SESSION_TOKEN:token,AUTOWORK_STATE_DIR:data,AUTOWORK_CONFIG_FILE:path.join(data,'no-credentials.env'),AUTOWORK_TTS_ENABLED:'0',AUTOWORK_PARENT_PID:String(process.pid),CHAVE_API_INTERPRETADOR:'',GROQ_API_KEY:'',GOOGLE_API_KEY:'',GEMINI_API_KEY:'',AUTOWORK_GEMINI_ELEGIVEL:'false'},stdio:['pipe','ignore',log]});
   async function api(route,method='GET',body,key){const response=await fetch(`http://127.0.0.1:${port}${route}`,{method,headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json',...(key?{'Idempotency-Key':key}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(15000)});const value=await response.json();if(!response.ok)throw new Error(typeof value.detail==='string'?value.detail:JSON.stringify(value.detail));return value;}
-  for(let i=0;;i++){try{await api('/health');break;}catch(error){if(i>120)throw error;await delay(250);}}
+  const readyBy = Date.now() + 120000;
+  for (;;) {
+    try {
+      await api('/health');
+      break;
+    } catch (error) {
+      if (child.exitCode !== null || Date.now() >= readyBy) {
+        throw new Error(`Python API did not start. See ${path.join(out, 'ui-api.log')}.`, {cause: error});
+      }
+      await delay(250);
+    }
+  }
   server=http.createServer((req,res)=>{const pathname=new URL(req.url,'http://localhost').pathname;const file=path.resolve(web,'.'+(pathname==='/'?'/index.html':decodeURIComponent(pathname)));if(!file.startsWith(web+path.sep)){res.writeHead(403);return res.end();}try{res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.ttf')?'font/ttf':'text/html');res.end(fs.readFileSync(file));}catch{res.writeHead(404);res.end();}});
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-  browser=await chromium.launch({channel:'msedge',headless:true});const context=await browser.newContext({viewport:{width:1440,height:940}});const page=await context.newPage();page.setDefaultTimeout(15000);page.on('pageerror',error=>errors.push(error.message));
+  browser = await chromium.launch({
+    channel: 'msedge',
+    headless: true,
+    chromiumSandbox: true,
+    args: expectCanvas ? ['--disable-webgl'] : [],
+  });
+  const context=await browser.newContext({viewport:{width:1440,height:940}});const page=await context.newPage();page.setDefaultTimeout(30000);page.on('pageerror',error=>errors.push(error.message));
   await page.exposeBinding('nativeInvoke',async(_source,action,p={})=>{
    if(action==='get_core_status')return api('/api/status');
    if(action==='send_command')return api('/api/command','POST',{texto:p.texto,attachment_ids:p.attachmentIds||[],allow_external:Boolean(p.allowExternal)},p.requestId);
@@ -25,15 +45,52 @@ async function freePort(){const server=http.createServer();await new Promise(res
    if(action==='quick_shortcut_status'||action==='set_quick_shortcut')return {shortcut:p.shortcut||'Control+Space',registered:true};
    if(action==='subscribe_core'||action==='open_quick')return true;
    assert.equal(action,'desktop_request');const b=p.payload||{};
+   if(p.action==='routines')return api('/api/routines');
+   if(p.action==='routine.change')return api('/api/routines/change','POST',b);
+   if(p.action==='routine.save')return api('/api/routines','POST',b);
    const map={desktop:['/api/desktop'],conversations:['/api/conversations?search='+encodeURIComponent(b.search||'')],messages:['/api/messages?limit=100'+(b.before?'&before='+b.before:'')],memory:['/api/memory'],productivity:['/api/productivity'],'conversation.new':['/api/conversations','POST',b],'conversation.select':[`/api/conversations/${b.id}/select`,'POST',{}],'conversation.rename':[`/api/conversations/${b.id}`,'PATCH',{title:b.title}],'conversation.export':[`/api/conversations/${b.id}/export`],'messages.import':['/api/messages/import','POST',b],'memory.save':['/api/memory','POST',b],'memory.delete':[`/api/memory/${b.id}`,'DELETE'],'favorite.save':['/api/favorites','POST',b],'favorite.delete':[`/api/favorites/${b.id}`,'DELETE'],'plugin.set':[`/api/plugins/${b.id}`,'POST',{enabled:b.enabled}],'attachment.add':['/api/attachments','POST',b],'attachment.remove':[`/api/attachments/${b.id}`,'DELETE'],'audio.devices':['/api/audio/devices'],'audio.settings':['/api/audio/settings','PUT',b],'audio.test':['/api/audio/test','POST',{}],'audio.calibrate':['/api/audio/calibrate','POST',{}],'task.cancel':['/api/tasks/cancel','POST',{}],'request.status':[`/api/requests/${b.id}`]};assert.ok(map[p.action],p.action);return api(...map[p.action]);
   });
   await page.addInitScript(()=>{window.__listeners={};window.__TAURI__={core:{Channel:class{constructor(){window.__channel=this;}},invoke:(name,payload)=>window.nativeInvoke(name,payload)},event:{listen:async(name,callback)=>{window.__listeners[name]=callback;return ()=>delete window.__listeners[name];}}};});
-  await page.goto(`http://127.0.0.1:${server.address().port}`);await page.waitForFunction(()=>document.querySelector('#connection-label').textContent==='Núcleo disponível');
+  await page.goto(`http://127.0.0.1:${server.address().port}`, {waitUntil: 'domcontentloaded', timeout: 60000});await page.waitForFunction(()=>document.querySelector('#connection-label').textContent==='Núcleo disponível');
+  const routine = await api('/api/routines', 'POST', {
+    title: 'Arquivos de teste',
+    due: new Date(Date.now() + 86400000).toISOString(),
+    reminder: 15,
+    recurrence: 'semanal',
+    actions: [{kind: 'files', operations: [{operation: 'move', source: 'origem.txt', destination: 'destino.txt', fingerprint: 'teste'}]}],
+  });
+  await api('/api/routines/change', 'POST', {id: routine.id, operation: 'confirmar'});
+  await page.locator('[data-page="routines"]').click();
+  const routineCard = page.locator('#routine-list article').filter({hasText: routine.id});
+  await routineCard.getByRole('button', {name: 'Editar plano'}).click();
+  assert.equal(await page.locator('#routine-reminder').inputValue(), '15');
+  assert.equal(await page.locator('#routine-repeat').inputValue(), 'semanal');
+  assert.equal(await page.locator('#routine-actions').evaluate(input => input.readOnly), true);
+  assert.deepEqual(JSON.parse(await page.locator('#routine-actions').inputValue()), routine.actions);
+  const newTitle = 'Arquivos de teste renomeados';
+  await page.locator('#routine-title').fill(newTitle);
+  await page.locator('#routine-save').click();
+  await routineCard.getByRole('heading', {name: newTitle, exact: true}).waitFor();
+  const {items: savedRoutines} = await api('/api/routines');
+  assert.deepEqual(savedRoutines.find(item => item.id === routine.id), {
+    ...routine, title: newTitle, state: 'pendente',
+  });
+  assert.equal(await page.locator('#routine-actions').evaluate(input => input.readOnly), false);
+  await page.locator('[data-page="home"]').click();
   let polling=false;poll=setInterval(async()=>{if(polling)return;polling=true;try{const value=await api(`/api/events?after=${cursor}`);cursor=value.cursor;await page.evaluate(batch=>window.__channel?.onmessage?.(batch),value);}catch{}finally{polling=false;}},40);
   await page.locator('#command-input').fill('que horas são');await page.locator('#send-button').click();await page.waitForFunction(()=>document.querySelectorAll('.message.assistant').length===1);assert.equal(await page.locator('.message.user').count(),1);
   await page.waitForTimeout(250);assert.equal(await page.locator('.message.assistant').count(),1);
   await page.screenshot({path:path.join(out,'central-v050.png'),fullPage:true});
-  const webgl=await page.locator('#orb-stage').evaluate(el=>!el.classList.contains('fallback'));assert.ok(webgl,'WebGL shader failed');
+  const webgl = await page.locator('#orb-stage').evaluate(stage => !stage.classList.contains('fallback'));
+  assert.equal(webgl, !expectCanvas, expectCanvas ? 'Canvas fallback did not activate.' : 'WebGL shader failed.');
+  if (expectCanvas) {
+    await page.locator('#orb-fallback-canvas').waitFor({state: 'visible'});
+    await page.waitForFunction(() => {
+      const canvas = document.querySelector('#orb-fallback-canvas');
+      const context = canvas.getContext('2d');
+      return context?.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data[3] > 0;
+    });
+  }
   await page.locator('#toggle-voice').click();await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('Microfone indisponível'));assert.equal(await page.locator('#send-button').isDisabled(),true);await page.locator('#command-input').fill('que dia é hoje');assert.equal(await page.locator('#send-button').isEnabled(),true);await page.locator('#command-input').fill('');
   await page.keyboard.press('Control+k');assert.ok(await page.locator('#command-palette').isVisible());await page.locator('#palette-search').fill('Horário local');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');await page.waitForFunction(()=>document.querySelectorAll('.message.assistant').length===2);
   await page.locator('[data-page="memory"]').click();await page.locator('#memory-content').fill('Prefiro respostas curtas');await page.locator('#memory-form button.primary').click();await page.waitForFunction(()=>document.querySelector('#memory-list').textContent.includes('Prefiro respostas curtas'));assert.ok((await page.locator('#memory-list').innerText()).includes('Somente armazenamento local'));
@@ -52,7 +109,7 @@ async function freePort(){const server=http.createServer();await new Promise(res
   await page.locator('[data-page="home"]').click();await page.evaluate(()=>window.__listeners['core://connection']({payload:{state:'disconnected'}}));assert.ok(await page.locator('#send-button').isDisabled());await page.locator('#command-input').fill('Rascunho preservado');await page.evaluate(()=>window.__listeners['core://connection']({payload:{state:'ready'}}));await page.waitForTimeout(300);assert.equal(await page.locator('#command-input').inputValue(),'Rascunho preservado');
   await page.locator('#command-input').fill('');const before=await page.locator('.message').count();await page.reload();await page.waitForFunction(()=>document.querySelector('#connection-label').textContent==='Núcleo disponível');await page.waitForFunction(n=>document.querySelectorAll('.message').length===n,before);
   assert.deepEqual(errors,[]);
-  const report={backend:'real Python/core; external providers disabled',transport:'Tauri IPC adapter, native transport tested separately',command:true,deduplication:true,memory:true,favorites:true,attachments:true,safeMarkdown:true,webgl,scales,reducedMotion:true,keyboardPalette:true,unavailableMicrophoneFallback:true,reconnectionUI:true,historyAfterReload:true,pageErrors:errors};fs.writeFileSync(path.join(out,'ui-validation.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
+  const report={backend:'real Python/core; external providers disabled',transport:'Tauri IPC adapter',command:true,deduplication:true,routineRename:true,memory:true,favorites:true,attachments:true,safeMarkdown:true,webgl,scales,reducedMotion:true,keyboardPalette:true,unavailableMicrophoneFallback:true,reconnectionUI:true,historyAfterReload:true,pageErrors:errors};fs.writeFileSync(path.join(out,'ui-validation.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
  }finally{
   clearInterval(poll);await browser?.close();await new Promise(resolve=>server?.close(resolve)||resolve());
   if(child&&child.exitCode===null){child.stdin.write('shutdown\n');await Promise.race([new Promise(resolve=>child.once('exit',resolve)),delay(10000)]);if(child.exitCode===null)child.kill();}

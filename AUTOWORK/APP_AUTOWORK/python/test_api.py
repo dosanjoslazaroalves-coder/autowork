@@ -52,6 +52,38 @@ def test_command_real_utf8_and_packaged_data() -> None:
     assert body["estado"] == "SUCESSO"
 
 
+def test_command_converts_sao_paulo_to_tokyo_on_the_next_day(monkeypatch) -> None:
+    def fail_geocoding(*args):
+        raise AssertionError("A conversão de fuso deve usar apenas os dados locais.")
+
+    monkeypatch.setattr("modules.localizacao.localizacao.localizar_nominatim", fail_geocoding)
+    response = client.post(
+        "/api/command",
+        json={"texto": "Converta 15h de São Paulo em 28/12/2026 para Tóquio"},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "sucesso"
+    assert body["acao"] == "converter_horario"
+    assert body["dados"]["convertido"] == "03:00"
+    assert body["dados"]["data_origem"] == "2026-12-28"
+    assert body["dados"]["data_destino"] == "2026-12-29"
+    assert body["mensagem"] == "15:00 de 28/12/2026 em São Paulo corresponde a 03:00 de 29/12/2026 em Tóquio."
+
+
+def test_command_converts_time_with_minutes_and_iso_date() -> None:
+    response = client.post(
+        "/api/command",
+        json={"texto": "Work, por favor, converta 15:30 horas de São Paulo para Tóquio em 2026-12-28."},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "sucesso"
+    assert body["acao"] == "converter_horario"
+    assert body["dados"]["convertido"] == "03:30"
+    assert body["dados"]["data_destino"] == "2026-12-29"
+
+
 def test_command_validation() -> None:
     for text in ("", "   ", "a" * 4001):
         assert client.post("/api/command", json={"texto": text}).status_code == 422

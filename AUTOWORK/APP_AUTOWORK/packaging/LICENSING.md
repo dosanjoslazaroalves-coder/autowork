@@ -1,6 +1,6 @@
 # Componentes e distribuição
 
-Este pacote é produzido para avaliação e instalação local do proprietário do projeto. Não há publicação automática.
+Este pacote é produzido para avaliação. Ao publicar uma release, o mantenedor inicia o workflow que valida e anexa o instalador.
 
 - Fontes Space Grotesk, Inter e JetBrains Mono: SIL OFL 1.1. Cópias integrais das licenças acompanham os arquivos em web/fonts.
 - Piper TTS 1.8.0: GPL-3.0-or-later; avisos do pacote instalado são coletados em LICENSES. O código do AUTOWORK não foi relicenciado automaticamente. A avaliação das obrigações de uma distribuição pública do conjunto permanece pendente.

@@ -125,7 +125,7 @@ def localizar_nominatim(local: str) -> tuple[float, float]:
         return None, None
 
 @lru_cache(maxsize=128)
-def resolver_localidade(local_str: str) -> dict:
+def resolver_localidade(local_str: str, *, com_coordenadas: bool = True) -> dict:
     """
     Resolve uma string de localidade para um dicionário padronizado:
     {nome, estado (opcional), pais, latitude, longitude, timezone}
@@ -178,7 +178,10 @@ def resolver_localidade(local_str: str) -> dict:
             
     if cidade_uf and cidade_uf in MUNICIPIOS:
         mun = MUNICIPIOS[cidade_uf]
-        lat, lon = localizar_nominatim(f"{mun['nome']}, {mun['estado']}, Brasil")
+        lat, lon = (
+            localizar_nominatim(f"{mun['nome']}, {mun['estado']}, Brasil")
+            if com_coordenadas else (None, None)
+        )
         if not lat:
             # Fallback se nominatim falhar, usa uma lat/lon aproximada do estado? 
             # (Ou só levanta erro de rede, o ideal é não levantar erro logo de cara)
