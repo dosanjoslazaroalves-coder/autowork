@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const {execFile, spawn} = require('node:child_process');
+const {randomUUID} = require('node:crypto');
 const fs = require('node:fs/promises');
 const net = require('node:net');
 const os = require('node:os');
@@ -39,8 +40,8 @@ async function closeApp(session) {
   if (!session) return;
   await session.browser?.close().catch(() => {});
   const {process: app} = session;
-  if (app.exitCode !== null || app.signalCode !== null) return;
   try {
+    if (app.exitCode !== null || app.signalCode !== null || !app.pid) return;
     await exec('powershell.exe', [
       '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'native-window.ps1'),
       '-ProcessId', String(app.pid), '-Action', 'close',
@@ -50,6 +51,65 @@ async function closeApp(session) {
   } catch (error) {
     if (app.exitCode === null && app.signalCode === null) app.kill();
     throw error;
+  } finally {
+    await webViewPolicy(session.port, false);
+  }
+}
+
+async function webViewPolicy(port, enabled) {
+  const script = `
+    $ErrorActionPreference = 'Stop'
+    $key = 'HKCU:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments'
+    $name = 'autowork-desktop.exe'
+    $flags = '--remote-debugging-port=${port} --force-renderer-accessibility'
+    $existing = Get-ItemPropertyValue -Path $key -Name $name -ErrorAction SilentlyContinue
+    if ('${enabled}' -eq 'true') {
+      if ($null -ne $existing) { throw 'The clean VM already has a WebView2 override for AutoWork.' }
+      New-Item -Path $key -Force | Out-Null
+      New-ItemProperty -LiteralPath $key -Name $name -Value $flags -PropertyType String | Out-Null
+    } elseif ($existing -eq $flags) {
+      Remove-ItemProperty -LiteralPath $key -Name $name
+    }
+  `;
+  await exec('powershell.exe', [
+    '-NoProfile', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64'),
+  ], {windowsHide: true, timeout: 10000});
+}
+
+async function inspectDesktop(pid, port) {
+  if (!Number.isInteger(pid)) return {error: 'The desktop did not start.'};
+  const script = `
+    $app = Get-Process -Id ${pid} -ErrorAction SilentlyContinue
+    $processes = Get-CimInstance Win32_Process
+    $wv = @($processes | Where-Object Name -eq 'msedgewebview2.exe')
+    $runtime = Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Microsoft/EdgeWebView/Application'
+    $result = [ordered]@{
+      title = $app.MainWindowTitle
+      hasWindow = [bool]$app.MainWindowHandle
+      sessionId = $app.SessionId
+      runtimePresent = Test-Path -LiteralPath $runtime
+      webviewProcesses = $wv.Count
+      expectedPortFlag = [bool]($wv | Where-Object { $_.CommandLine -like '*--remote-debugging-port=${port}*' })
+      packagedCores = @($processes | Where-Object Name -eq 'autowork-api.exe').Count
+    }
+    try {
+      Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+      $root = [Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+      $names = @($root.FindAll([Windows.Automation.TreeScope]::Descendants,[Windows.Automation.Condition]::TrueCondition) |
+        ForEach-Object { $_.Current.Name } | Where-Object { $_ -match 'AUTOWORK|Núcleo|Rotinas|Enviar' } |
+        Select-Object -First 24)
+      $result['accessibleNames'] = $names
+      $result['coreReadyInWindow'] = $names -contains 'Núcleo disponível'
+    } catch { $result['accessibilityError'] = $_.Exception.GetType().Name }
+    $result | ConvertTo-Json -Compress -Depth 5
+  `;
+  try {
+    const {stdout} = await exec('powershell.exe', [
+      '-NoProfile', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64'),
+    ], {windowsHide: true, timeout: 15000});
+    return JSON.parse(stdout.trim());
+  } catch (error) {
+    return {error: String(error.message || error)};
   }
 }
 
@@ -59,7 +119,7 @@ async function startApp() {
   const env = {
     ...process.env,
     WEBVIEW2_USER_DATA_FOLDER: await fs.mkdtemp(path.join(os.tmpdir(), 'autowork-installed-webview-')),
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --remote-debugging-address=127.0.0.1 --disable-webgl`,
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port} --force-renderer-accessibility`,
     CHAVE_API_INTERPRETADOR: '',
     GROQ_API_KEY: '',
     GOOGLE_API_KEY: '',
@@ -70,8 +130,9 @@ async function startApp() {
     delete env[name];
   }
   const startedAt = Date.now();
-  const app = spawn(executable, [], {cwd: path.dirname(executable), env, windowsHide: true, stdio: 'ignore'});
-  const session = {process: app};
+  await webViewPolicy(port, true);
+  const app = spawn(executable, [], {cwd: path.dirname(executable), env, windowsHide: false, stdio: 'ignore'});
+  const session = {process: app, port};
   let launchError;
   app.once('error', error => { launchError = error; });
   try {
@@ -93,6 +154,7 @@ async function startApp() {
     session.startupMs = Date.now() - startedAt;
     return session;
   } catch (error) {
+    report.nativeDiagnostics = await inspectDesktop(app.pid, port);
     await closeApp(session).catch(() => {});
     throw error;
   }
@@ -156,6 +218,87 @@ async function probeVoice(page) {
   };
 }
 
+async function testPackagedCore() {
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'autowork-installed-core-'));
+  const port = await freePort();
+  const token = randomUUID();
+  const core = spawn(sidecar, [], {
+    cwd: path.dirname(sidecar),
+    windowsHide: true,
+    stdio: ['pipe', 'ignore', 'ignore'],
+    env: {
+      ...process.env, AUTOWORK_STATE_DIR: profile, AUTOWORK_CONFIG_FILE: path.join(profile, 'empty.env'),
+      AUTOWORK_API_HOST: '127.0.0.1', AUTOWORK_API_PORT: String(port), AUTOWORK_SESSION_TOKEN: token,
+      AUTOWORK_PARENT_PID: String(process.pid), AUTOWORK_TTS_ENABLED: '0', AUTOWORK_GEMINI_ELEGIVEL: 'false',
+      GEMINI_API_KEY: '', GOOGLE_API_KEY: '', GROQ_API_KEY: '', CHAVE_API_INTERPRETADOR: '',
+    },
+  });
+  let launchError;
+  core.once('error', error => { launchError = error; });
+  async function api(route, payload) {
+    if (launchError) throw launchError;
+    const response = await fetch(`http://127.0.0.1:${port}${route}`, {
+      method: payload === undefined ? 'GET' : 'POST',
+      headers: {Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID()},
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+      signal: AbortSignal.timeout(20000),
+    });
+    const body = await response.json();
+    if (!response.ok) throw new Error(`${response.status} ${JSON.stringify(body.detail)}`);
+    return body;
+  }
+
+  const result = {};
+  try {
+    await until(async () => {
+      if (launchError) throw launchError;
+      if (core.exitCode !== null) throw new Error(`Packaged core exited during startup (${core.exitCode}).`);
+      return api('/health').catch(() => null);
+    }, body => body?.status === 'ok', 'installed core startup', 90000);
+    const text = await api('/api/command', {texto: 'Que horas são?'});
+    assert.equal(text.status, 'sucesso');
+    assert.match(text.mensagem, /Agora são/);
+    result.text = text.mensagem;
+    const conversion = await api('/api/command', {texto: 'Converta 15h de São Paulo em 28/12/2026 para Tóquio'});
+    assert.equal(conversion.status, 'sucesso');
+    assert.equal(conversion.dados.convertido, '03:00');
+    assert.equal(conversion.dados.data_destino, '2026-12-29');
+    result.conversion = conversion.mensagem;
+
+    const plan = await api('/api/routines/plan', {text: 'Que horas são daqui a 8 segundos'});
+    assert.equal(plan.state, 'aguardando_confirmacao');
+    await api('/api/routines/change', {id: plan.id, operation: 'confirmar'});
+    const readRoutine = async id => (await api('/api/routines')).items.find(item => item.id === id);
+    const completed = await until(() => readRoutine(plan.id), item => item?.state === 'concluido', 'scheduled packaged core action');
+    const actions = JSON.parse(completed.result);
+    assert.equal(actions.length, 1);
+    assert.match(actions[0].mensagem, /Agora são/);
+    const cancellation = await api('/api/routines/plan', {text: 'Que dia é hoje daqui a 2 minutos'});
+    await api('/api/routines/change', {id: cancellation.id, operation: 'confirmar'});
+    await api('/api/routines/change', {id: cancellation.id, operation: 'cancelar'});
+    assert.equal((await readRoutine(cancellation.id)).state, 'cancelado');
+    result.agenda = {executed: completed.state, actions: actions.length, canceled: 'cancelado'};
+
+    const devices = await api('/api/audio/devices').catch(error => ({items: [], error: String(error)}));
+    const sample = await api('/api/audio/test', {}).catch(error => ({error: String(error)}));
+    const start = await api('/api/voice/start', {}).catch(error => ({error: String(error)}));
+    await delay(1500);
+    const after = await api('/api/status');
+    await api('/api/voice/stop', {}).catch(() => {});
+    const stopped = await until(() => api('/api/status'), status => !status.voice_running, 'stop packaged voice', 12000);
+    report.voice = {status: 'blocked', devices: devices.items, deviceQueryError: devices.error, sample, start, stateAfterStart: after.state, stopped: !stopped.voice_running};
+  } finally {
+    if (core.exitCode === null && core.pid) {
+      core.stdin.on('error', () => {});
+      core.stdin.end('shutdown\n');
+      try { await until(() => core.exitCode, code => code !== null, 'shutdown of installed core', 12000); }
+      catch { core.kill(); }
+    }
+    result.exitCode = core.exitCode;
+    report.packagedCore = result;
+  }
+}
+
 (async () => {
   let session, routineId, canceledId;
   try {
@@ -204,8 +347,10 @@ async function probeVoice(page) {
       canceledId = toCancel.id;
       const cancelCard = page.locator('#routine-list article').filter({hasText: canceledId});
       await cancelCard.getByRole('button', {name: 'Confirmar este plano'}).click();
+      const readCanceled = async () => (await desktop(page, 'routines')).items.find(item => item.id === canceledId);
+      await until(readCanceled, item => item?.state === 'pendente', 'activate the routine before canceling');
       await cancelCard.getByRole('button', {name: 'Cancelar', exact: true}).click();
-      const canceled = (await desktop(page, 'routines')).items.find(item => item.id === canceledId);
+      const canceled = await until(readCanceled, item => item?.state === 'cancelado', 'canceled routine');
       assert.equal(canceled.state, 'cancelado');
       await page.screenshot({path: path.join(evidence, 'desktop-agenda.png')});
       return {executed: completed.state, actions: actions.length, canceled: canceled.state};
@@ -229,6 +374,7 @@ async function probeVoice(page) {
     await check('javascriptErrors', async () => assert.deepEqual(report.pageErrors, []));
   } catch (error) {
     report.fatalError = String(error.stack || error);
+    await check('installedCoreDirect', testPackagedCore);
   } finally {
     await check('closeInstalledApp', () => closeApp(session));
     await fs.writeFile(path.join(evidence, 'desktop.json'), JSON.stringify(report, null, 2));
