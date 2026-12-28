@@ -8,10 +8,12 @@ $manifest = Get-Content -Raw -LiteralPath (Join-Path $inputDir 'BUILD_INFO.json'
 $installer = Join-Path $inputDir "AUTOWORK_v$($manifest.version)_Setup.exe"
 $setupName = [IO.Path]::GetFileName($installer)
 $os = Get-CimInstance Win32_OperatingSystem
+$identity = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
 $checks = [ordered]@{
   windows = $os.Caption
   build = $os.BuildNumber
   architecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+  elevated = $identity.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
   sourceRun = $manifest.run_id
   installerCommit = $manifest.commit
   installerName = $setupName
@@ -47,6 +49,7 @@ $startedInstall = $false
 $failure = $null
 try {
   if ($checks.architecture -ne 'X64') { throw "Unexpected architecture: $($checks.architecture)" }
+  if ($checks.elevated) { throw 'The test must run at regular desktop user privilege.' }
   if ($manifest.run_id -ne '52315119084' -or $manifest.commit -ne 'df91c472077059094d4276c93618c716fc373b8a') {
     throw 'Unexpected build provenance.'
   }

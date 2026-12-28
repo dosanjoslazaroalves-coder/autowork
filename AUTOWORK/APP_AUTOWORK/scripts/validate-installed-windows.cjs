@@ -51,29 +51,7 @@ async function closeApp(session) {
   } catch (error) {
     if (app.exitCode === null && app.signalCode === null) app.kill();
     throw error;
-  } finally {
-    await webViewPolicy(session.port, false);
   }
-}
-
-async function webViewPolicy(port, enabled) {
-  const script = `
-    $ErrorActionPreference = 'Stop'
-    $key = 'HKCU:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments'
-    $name = 'autowork-desktop.exe'
-    $flags = '--remote-debugging-port=${port} --force-renderer-accessibility'
-    $existing = Get-ItemPropertyValue -Path $key -Name $name -ErrorAction SilentlyContinue
-    if ('${enabled}' -eq 'true') {
-      if ($null -ne $existing) { throw 'The clean VM already has a WebView2 override for AutoWork.' }
-      New-Item -Path $key -Force | Out-Null
-      New-ItemProperty -LiteralPath $key -Name $name -Value $flags -PropertyType String | Out-Null
-    } elseif ($existing -eq $flags) {
-      Remove-ItemProperty -LiteralPath $key -Name $name
-    }
-  `;
-  await exec('powershell.exe', [
-    '-NoProfile', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64'),
-  ], {windowsHide: true, timeout: 10000});
 }
 
 async function inspectDesktop(pid, port) {
@@ -130,9 +108,8 @@ async function startApp() {
     delete env[name];
   }
   const startedAt = Date.now();
-  await webViewPolicy(port, true);
   const app = spawn(executable, [], {cwd: path.dirname(executable), env, windowsHide: false, stdio: 'ignore'});
-  const session = {process: app, port};
+  const session = {process: app};
   let launchError;
   app.once('error', error => { launchError = error; });
   try {
