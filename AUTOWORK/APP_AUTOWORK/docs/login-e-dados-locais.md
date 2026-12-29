@@ -26,9 +26,9 @@ O projeto precisa apenas do Supabase Auth. A agenda e o histórico continuam no 
 
 No plano gratuito, o hook HTTPS **Send Email** do Supabase pode entregar o código pela API de um provedor de e-mail. Para um teste individual sem domínio próprio, o Resend permite enviar de `onboarding@resend.dev` para o endereço da própria conta Resend. Use esse mesmo endereço para pedir o código no AutoWork. Para entregar a outros endereços, será necessário verificar um domínio de envio. [Hook do Supabase](https://supabase.com/docs/guides/auth/auth-hooks/send-email-hook) · [Destinatário de teste no Resend](https://resend.com/docs/api-reference/errors)
 
-1. Crie uma chave de envio no Resend e guarde-a apenas nos segredos da função no Supabase.
-2. Configure o exemplo HTTP do **Send Email Hook** com o remetente de teste. Valide a assinatura do webhook antes de ler o evento. Envie `email_data.token` no corpo do e-mail para os eventos de confirmação de cadastro e de login por e-mail. Mantenha o segredo de assinatura na função e evite registrar o código em logs.
-3. Ative o hook no painel **Authentication → Auth Hooks**. No AutoWork, envie o pedido de código para o endereço da conta Resend. Digite o código recebido diretamente no aplicativo e verifique se a Central abriu.
+1. Crie uma chave com permissão de envio no Resend. Guarde-a nos segredos das Edge Functions com o nome `AUTOWORK_RESEND_API_KEY`. No mesmo painel, configure `AUTOWORK_EMAIL_TEST_RECIPIENT` com o endereço da conta Resend.
+2. Implante a [Edge Function de teste](../../../supabase/functions/autowork-send-email/index.ts) no projeto. Crie um hook **Send Email → HTTPS** em **Authentication → Auth Hooks** e informe a URL da função. Grave o segredo de assinatura do hook como `AUTOWORK_EMAIL_HOOK_SECRET` nos segredos das Edge Functions. A função autentica a chamada pela assinatura Standard Webhooks e restringe o envio ao destinatário configurado.
+3. Com os três segredos configurados, habilite o hook. No AutoWork, peça o código para o endereço da conta Resend, digite o código recebido diretamente no aplicativo e verifique se a Central abriu.
 
 ## Verificar a configuração
 
