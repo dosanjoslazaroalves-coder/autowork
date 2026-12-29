@@ -7,6 +7,12 @@ import os
 import json
 import sqlite3
 import sys
+if len(sys.argv) == 4 and sys.argv[1] == "--autowork-import-profile":
+    from pathlib import Path
+    from profile_migration import import_profile
+
+    import_profile(Path(sys.argv[2]), Path(sys.argv[3]))
+    raise SystemExit(0)
 if "--diagnostico-chatbot" in sys.argv:
     if not getattr(sys, "frozen", False):
         from pathlib import Path

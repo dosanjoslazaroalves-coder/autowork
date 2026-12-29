@@ -1,3 +1,4 @@
+use crate::accounts::Accounts;
 use reqwest::{Client, Method};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -7,9 +8,9 @@ use std::io::Write;
 use std::net::TcpListener;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tauri::ipc::Channel;
@@ -31,7 +32,8 @@ pub struct CoreBridge {
     token: String,
     process: Mutex<Option<Child>>,
     launch: LaunchConfig,
-    data_dir: Option<PathBuf>,
+    data_dir: PathBuf,
+    closed: AtomicBool,
     event_cursor: AtomicU64,
     server_pid: Mutex<Option<u64>>,
     protocol_version: AtomicU64,
@@ -39,7 +41,7 @@ pub struct CoreBridge {
 }
 
 impl CoreBridge {
-    pub fn new(app: AppHandle) -> Self {
+    pub fn new(app: AppHandle, data_dir: PathBuf) -> Self {
         let core_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .ancestors()
             .nth(3)
@@ -51,10 +53,6 @@ impl CoreBridge {
             .unwrap_or(47100);
         let token = Uuid::new_v4().to_string();
         let launch = Self::launch_config(&app, &core_dir);
-        let data_dir = env::var_os("AUTOWORK_STATE_DIR")
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-            .or_else(|| app.path().app_data_dir().ok());
         let client = Client::builder()
             .connect_timeout(Duration::from_secs(2))
             .timeout(Duration::from_secs(360))
@@ -69,11 +67,31 @@ impl CoreBridge {
             process: Mutex::new(None),
             launch,
             data_dir,
+            closed: AtomicBool::new(false),
             event_cursor: AtomicU64::new(0),
             server_pid: Mutex::new(None),
             protocol_version: AtomicU64::new(0),
             channels: Mutex::new(HashMap::new()),
         }
+    }
+
+    pub async fn import_profile(&self, legacy: &Path) -> Result<(), String> {
+        let mut command = Command::new(&self.launch.program);
+        command.args(&self.launch.args)
+            .arg("--autowork-import-profile")
+            .arg(legacy)
+            .arg(&self.data_dir)
+            .current_dir(&self.launch.working_dir)
+            .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+        #[cfg(windows)]
+        command.creation_flags(0x08000000);
+        let status = tauri::async_runtime::spawn_blocking(move || command.status())
+            .await.map_err(|_| "A importação local foi interrompida.")?
+            .map_err(|_| "Não foi possível iniciar a importação local.")?;
+        if !status.success() {
+            return Err("Não foi possível importar os dados locais. Feche outras cópias do AutoWork e tente novamente, ou comece com um perfil vazio.".into());
+        }
+        Ok(())
     }
 
     fn launch_config(app: &AppHandle, core_dir: &PathBuf) -> LaunchConfig {
@@ -111,15 +129,16 @@ impl CoreBridge {
     }
 
     fn ensure_process(&self) -> Result<(), String> {
-        let data_dir = self.data_dir.as_ref().ok_or_else(|| {
-            "Diretório de dados do aplicativo indisponível; o núcleo não será iniciado.".to_string()
-        })?;
+        let data_dir = &self.data_dir;
         std::fs::create_dir_all(data_dir)
             .map_err(|error| format!("Não foi possível preparar os dados locais: {error}"))?;
         let mut process = self
             .process
             .lock()
             .map_err(|_| "Supervisor indisponível".to_string())?;
+        if self.closed.load(Ordering::Acquire) {
+            return Err("A sessão local foi encerrada.".into());
+        }
         if let Some(child) = process.as_mut() {
             match child.try_wait() {
                 Ok(None) => return Ok(()),
@@ -192,6 +211,9 @@ impl CoreBridge {
         path: &str,
         body: Option<Value>,
     ) -> Result<Value, String> {
+        if self.closed.load(Ordering::Acquire) {
+            return Err("A sessão local foi encerrada.".into());
+        }
         let mut request = self
             .client
             .request(method, format!("{}{}", self.base_url, path))
@@ -215,7 +237,7 @@ impl CoreBridge {
 
     pub async fn event_pump(self: Arc<Self>) {
         let mut retry = Duration::from_millis(250);
-        loop {
+        while !self.closed.load(Ordering::Acquire) {
             if let Err(error) = self.ensure_process() {
                 self.emit_disconnected(&error);
                 sleep(retry).await;
@@ -244,6 +266,9 @@ impl CoreBridge {
                 .await
             {
                 Ok(batch) => {
+                    if self.closed.load(Ordering::Acquire) {
+                        return;
+                    }
                     let version = batch.get("version").and_then(Value::as_u64).unwrap_or(0);
                     if version != 1 {
                         self.protocol_version.store(0, Ordering::Relaxed);
@@ -303,6 +328,9 @@ impl CoreBridge {
     }
 
     fn emit_disconnected(&self, detail: &str) {
+        if self.closed.load(Ordering::Acquire) {
+            return;
+        }
         let _ = self.app.emit(
             "core://connection",
             json!({
@@ -313,6 +341,10 @@ impl CoreBridge {
     }
 
     pub fn shutdown(&self) {
+        self.closed.store(true, Ordering::Release);
+        if let Ok(mut channels) = self.channels.lock() {
+            channels.clear();
+        }
         if let Ok(mut process) = self.process.lock() {
             if let Some(mut child) = process.take() {
                 if let Some(stdin) = child.stdin.as_mut() {
@@ -341,7 +373,8 @@ struct CommandBody<'a> {
 }
 
 #[tauri::command]
-pub async fn get_core_status(state: State<'_, Arc<CoreBridge>>) -> Result<Value, String> {
+pub async fn get_core_status(accounts: State<'_, Accounts>) -> Result<Value, String> {
+    let state = accounts.active().await?;
     state.ensure_process()?;
     let handshake = state.request(Method::GET, "/api/handshake", None).await?;
     if handshake.get("protocol").and_then(Value::as_u64) != Some(1) {
@@ -362,8 +395,9 @@ pub async fn send_command(
     request_id: String,
     attachment_ids: Option<Vec<String>>,
     allow_external: Option<bool>,
-    state: State<'_, Arc<CoreBridge>>,
+    accounts: State<'_, Accounts>,
 ) -> Result<Value, String> {
+    let state = accounts.active().await?;
     let text = texto.trim();
     if text.is_empty() || text.chars().count() > 4000 {
         return Err("A mensagem deve conter entre 1 e 4000 caracteres.".into());
@@ -400,11 +434,12 @@ pub async fn send_command(
 }
 
 #[tauri::command]
-pub fn subscribe_core(
+pub async fn subscribe_core(
     window: tauri::WebviewWindow,
     on_event: Channel<Value>,
-    state: State<'_, Arc<CoreBridge>>,
+    accounts: State<'_, Accounts>,
 ) -> Result<(), String> {
+    let state = accounts.active().await?;
     state
         .channels
         .lock()
@@ -417,8 +452,9 @@ pub fn subscribe_core(
 pub async fn desktop_request(
     action: String,
     payload: Option<Value>,
-    state: State<'_, Arc<CoreBridge>>,
+    accounts: State<'_, Accounts>,
 ) -> Result<Value, String> {
+    let state = accounts.active().await?;
     let body = payload.unwrap_or_else(|| json!({}));
     if body.to_string().len() > 7_100_000 {
         return Err("Solicitação excede o limite local.".into());
@@ -533,7 +569,8 @@ pub async fn desktop_request(
 }
 
 #[tauri::command]
-pub async fn start_voice(state: State<'_, Arc<CoreBridge>>) -> Result<Value, String> {
+pub async fn start_voice(accounts: State<'_, Accounts>) -> Result<Value, String> {
+    let state = accounts.active().await?;
     state.ensure_process()?;
     if state.protocol_version.load(Ordering::Relaxed) != 1 {
         return Err("A versão do protocolo do núcleo ainda não foi validada.".into());
@@ -544,7 +581,8 @@ pub async fn start_voice(state: State<'_, Arc<CoreBridge>>) -> Result<Value, Str
 }
 
 #[tauri::command]
-pub async fn stop_voice(state: State<'_, Arc<CoreBridge>>) -> Result<Value, String> {
+pub async fn stop_voice(accounts: State<'_, Accounts>) -> Result<Value, String> {
+    let state = accounts.active().await?;
     state.ensure_process()?;
     if state.protocol_version.load(Ordering::Relaxed) != 1 {
         return Err("A versão do protocolo do núcleo ainda não foi validada.".into());

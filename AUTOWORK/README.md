@@ -1,17 +1,17 @@
-# AutoWork 0.5.2 — pré-versão para testes no Windows
+# AutoWork 0.5.3 para Windows
 
 Assistente desktop com comandos por texto e voz, respostas faladas, conversa com IA opcional, histórico local e **Rotinas e agenda**. Abre aplicativos e sites, prepara ações com arquivos e executa rotinas após confirmação. Versão experimental para avaliação.
 
-**[Baixar a pré-versão 0.5.2](https://github.com/dosanjoslazaroalves-coder/autowork/releases/tag/v0.5.2-preview.1)** · [Problemas e sugestões](https://github.com/dosanjoslazaroalves-coder/autowork/issues)
+**[Baixar o AutoWork 0.5.3](https://github.com/dosanjoslazaroalves-coder/autowork/releases/tag/v0.5.3)** · [Problemas e sugestões](https://github.com/dosanjoslazaroalves-coder/autowork/issues)
 
 ## Baixar, instalar e abrir
 
-1. Abra a pré-versão acima. Em **Assets**, baixe **AUTOWORK_v0.5.2_Setup.exe**. “Source code” contém fontes, não o instalador.
+1. Na página da release, baixe **AUTOWORK_v0.5.3_Setup.exe** em **Assets**.
 2. Execute o instalador e siga as etapas. A instalação é para o usuário atual. O arquivo não tem assinatura digital; confira a origem e o hash publicado em `SHA256SUMS.txt`.
-3. Abra **AUTOWORK** pelo menu Iniciar e aguarde **Núcleo disponível**.
+3. Abra **AUTOWORK** pelo menu Iniciar, informe seu e-mail e selecione **Enviar código**. Digite o código recebido para abrir a Central. O primeiro acesso cria sua conta.
 4. Digite **Que horas são?** e envie. Para voz, permita o microfone nas configurações de privacidade do Windows e use o controle de escuta. O cancelamento é cooperativo.
 
-**A instalação completa pelo assistente NSIS e o funcionamento em outro computador ainda precisam ser confirmados.** O conteúdo do instalador foi extraído e conferido neste computador. Veja os [resultados e limites dos testes](https://github.com/dosanjoslazaroalves-coder/autowork/blob/v0.5.2-preview.1/AUTOWORK/docs/TESTES_0.5.2.md).
+O login exige internet. Agenda, histórico e preferências ficam em um perfil local por conta. A primeira conta pode importar dados de uma instalação anterior quando o aplicativo oferecer essa opção. [Login e dados locais](APP_AUTOWORK/docs/login-e-dados-locais.md)
 
 ## Requisitos
 
@@ -19,7 +19,7 @@ Assistente desktop com comandos por texto e voz, respostas faladas, conversa com
 - Microsoft Edge WebView2 Runtime. Se ausente, o instalador tenta baixá-lo; essa etapa exige internet.
 - Não precisa instalar Python, Rust, Node.js ou VS Code para usar a instalação. Os aplicativos comandados precisam existir no computador.
 - Microfone para entrada de voz e saída de áudio para respostas faladas. A voz Piper é incluída e sintetizada localmente.
-- Internet para transcrição Google e provedores de IA. Comandos locais por texto e agenda não exigem chave de IA.
+- Internet para login, transcrição Google e provedores de IA. Depois de entrar, os comandos locais por texto e a agenda funcionam durante a sessão sem uma chave de IA.
 - Instalador de aproximadamente 244 MiB, conteúdo extraído de aproximadamente 451 MiB, além de temporários e dados. O WebView pode consumir bastante CPU/RAM; ainda não foi determinado um mínimo confiável de RAM. Experimente o perfil gráfico **Econômico** nas Configurações.
 
 Não acompanha nenhuma chave. Conversa Gemini exige chave própria e habilitação; cada pessoa é responsável por sua conta e custos. Sem chave, ainda é possível testar **Que horas são?** e a agenda.
@@ -54,7 +54,7 @@ Para habilitar Gemini, copie o modelo vazio [`.env.example`](https://github.com/
 
 ## Enviar feedback
 
-Abra uma [issue](https://github.com/dosanjoslazaroalves-coder/autowork/issues/new). Informe **0.5.2 / preview.1**, versão do Windows, passos, resultado esperado e observado. Oculte dados pessoais de capturas. Não inclua senhas, chaves, tokens, `.env` ou bancos.
+Abra uma [issue](https://github.com/dosanjoslazaroalves-coder/autowork/issues/new). Informe as versões do AutoWork e do Windows, os passos e o resultado esperado e observado. Oculte dados pessoais de capturas. Não inclua senhas, códigos de login, chaves, tokens, `.env` ou bancos.
 
 ## Código e build oficial
 

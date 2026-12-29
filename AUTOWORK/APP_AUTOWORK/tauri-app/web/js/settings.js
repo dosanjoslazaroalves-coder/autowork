@@ -1,15 +1,15 @@
 import {api,invoke} from "./bridge.js";
 import {$,node,notice} from "./dom.js";
-const KEY="autowork.desktop.preferences.v1";
 export function matchesShortcut(event,value){
   const parts=String(value||"").toLowerCase().split("+");const key=parts.pop();
   if(!parts.length)return false;
   return Boolean(event.ctrlKey)===parts.includes("control")&&Boolean(event.metaKey)===parts.includes("meta")&&Boolean(event.altKey)===parts.includes("alt")&&Boolean(event.shiftKey)===parts.includes("shift")&&(event.key.toLowerCase()===key||(key==="space"&&event.code==="Space"));
 }
-export function settingsUI(graphics,state){
-  let saved={};try{saved=JSON.parse(localStorage.getItem(KEY)||"{}");}catch{}
+export function settingsUI(graphics,state,profileKey){
+  const preferenceKey=`autowork.desktop.preferences.v1.${profileKey}`;
+  let saved={};try{saved=JSON.parse(localStorage.getItem(preferenceKey)||"{}");}catch{}
   const prefs={graphics:"balanced",scale:100,reducedMotion:matchMedia("(prefers-reduced-motion: reduce)").matches,particles:true,brightness:100,paletteShortcut:"Control+k",...saved};
-  const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(prefs));}catch{notice("Preferências ativas nesta sessão; o armazenamento local está indisponível.");}};
+  const persist=()=>{try{localStorage.setItem(preferenceKey,JSON.stringify(prefs));}catch{notice("Preferências ativas nesta sessão; o armazenamento local está indisponível.");}};
   function apply(){
     const scale=[100,125,150,175,200].includes(Number(prefs.scale))?Number(prefs.scale):100;
     document.documentElement.style.fontSize=`${16*scale/100}px`;

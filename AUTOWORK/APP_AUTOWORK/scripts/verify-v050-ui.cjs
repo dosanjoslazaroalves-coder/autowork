@@ -37,7 +37,18 @@ async function freePort(){const server=http.createServer();await new Promise(res
     args: expectCanvas ? ['--disable-webgl'] : [],
   });
   const context=await browser.newContext({viewport:{width:1440,height:940}});const page=await context.newPage();page.setDefaultTimeout(30000);page.on('pageerror',error=>errors.push(error.message));
+  let account = {configured:true,email:null,profile_key:null,active:false,legacy_available:false};
   await page.exposeBinding('nativeInvoke',async(_source,action,p={})=>{
+   if(action==='account_status')return account;
+   if(action==='account_request_code'){assert.equal(p.email,'teste@example.invalid');return;}
+   if(action==='account_verify_code'){
+     if(p.code!=='123456')throw new Error('Código inválido ou expirado.');
+     account = {...account,email:p.email,profile_key:'test:account'};
+     return account;
+   }
+   if(action==='account_open_profile'){assert.equal(p.importLegacy,false);account={...account,active:true};return account;}
+   if(action==='account_sign_out'){account={...account,email:null,profile_key:null,active:false};return;}
+   assert.equal(account.active,true,`Workspace IPC before login: ${action}`);
    if(action==='get_core_status')return api('/api/status');
    if(action==='send_command')return api('/api/command','POST',{texto:p.texto,attachment_ids:p.attachmentIds||[],allow_external:Boolean(p.allowExternal)},p.requestId);
    if(action==='start_voice')throw new Error('Microfone indisponível no teste de contingência');
@@ -51,7 +62,16 @@ async function freePort(){const server=http.createServer();await new Promise(res
    const map={desktop:['/api/desktop'],conversations:['/api/conversations?search='+encodeURIComponent(b.search||'')],messages:['/api/messages?limit=100'+(b.before?'&before='+b.before:'')],memory:['/api/memory'],productivity:['/api/productivity'],'conversation.new':['/api/conversations','POST',b],'conversation.select':[`/api/conversations/${b.id}/select`,'POST',{}],'conversation.rename':[`/api/conversations/${b.id}`,'PATCH',{title:b.title}],'conversation.export':[`/api/conversations/${b.id}/export`],'messages.import':['/api/messages/import','POST',b],'memory.save':['/api/memory','POST',b],'memory.delete':[`/api/memory/${b.id}`,'DELETE'],'favorite.save':['/api/favorites','POST',b],'favorite.delete':[`/api/favorites/${b.id}`,'DELETE'],'plugin.set':[`/api/plugins/${b.id}`,'POST',{enabled:b.enabled}],'attachment.add':['/api/attachments','POST',b],'attachment.remove':[`/api/attachments/${b.id}`,'DELETE'],'audio.devices':['/api/audio/devices'],'audio.settings':['/api/audio/settings','PUT',b],'audio.test':['/api/audio/test','POST',{}],'audio.calibrate':['/api/audio/calibrate','POST',{}],'task.cancel':['/api/tasks/cancel','POST',{}],'request.status':[`/api/requests/${b.id}`]};assert.ok(map[p.action],p.action);return api(...map[p.action]);
   });
   await page.addInitScript(()=>{window.__listeners={};window.__TAURI__={core:{Channel:class{constructor(){window.__channel=this;}},invoke:(name,payload)=>window.nativeInvoke(name,payload)},event:{listen:async(name,callback)=>{window.__listeners[name]=callback;return ()=>delete window.__listeners[name];}}};});
-  await page.goto(`http://127.0.0.1:${server.address().port}`, {waitUntil: 'domcontentloaded', timeout: 60000});await page.waitForFunction(()=>document.querySelector('#connection-label').textContent==='Núcleo disponível');
+  await page.goto(`http://127.0.0.1:${server.address().port}`, {waitUntil: 'domcontentloaded', timeout: 60000});
+  await page.locator('#account-email').fill('teste@example.invalid');
+  assert.equal(await page.locator('.app-shell').isVisible(), false);
+  await page.getByRole('button',{name:'Enviar código'}).click();
+  await page.locator('#account-code').fill('999999');
+  await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('#account-status').textContent.includes('Código inválido'));
+  await page.locator('#account-code').fill('123456');
+  await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('#connection-label').textContent==='Núcleo disponível');
   const routine = await api('/api/routines', 'POST', {
     title: 'Arquivos de teste',
     due: new Date(Date.now() + 86400000).toISOString(),
@@ -108,6 +128,11 @@ async function freePort(){const server=http.createServer();await new Promise(res
   await page.locator('[data-page="history"]').click();await page.locator('#history-search').fill('que horas');await page.waitForFunction(()=>document.querySelector('#history-list').textContent.includes('mensagens'));
   await page.locator('[data-page="home"]').click();await page.evaluate(()=>window.__listeners['core://connection']({payload:{state:'disconnected'}}));assert.ok(await page.locator('#send-button').isDisabled());await page.locator('#command-input').fill('Rascunho preservado');await page.evaluate(()=>window.__listeners['core://connection']({payload:{state:'ready'}}));await page.waitForTimeout(300);assert.equal(await page.locator('#command-input').inputValue(),'Rascunho preservado');
   await page.locator('#command-input').fill('');const before=await page.locator('.message').count();await page.reload();await page.waitForFunction(()=>document.querySelector('#connection-label').textContent==='Núcleo disponível');await page.waitForFunction(n=>document.querySelectorAll('.message').length===n,before);
+  await page.locator('#active-account summary').click();
+  await page.locator('#account-sign-out').click();
+  await page.locator('#account-email').waitFor({state:'visible'});
+  assert.equal(await page.locator('.app-shell').isVisible(),false);
+  assert.equal(await page.locator('.message').count(),0);
   assert.deepEqual(errors,[]);
   const report={backend:'real Python/core; external providers disabled',transport:'Tauri IPC adapter',command:true,deduplication:true,routineRename:true,memory:true,favorites:true,attachments:true,safeMarkdown:true,webgl,scales,reducedMotion:true,keyboardPalette:true,unavailableMicrophoneFallback:true,reconnectionUI:true,historyAfterReload:true,pageErrors:errors};fs.writeFileSync(path.join(out,'ui-validation.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
  }finally{

@@ -4,3 +4,28 @@
 @import url("./css/chat.css");
 @import url("./css/pages.css");
 @import url("./css/accessibility.css");
+
+#account-shell[hidden], .app-shell[hidden], .skip-link[hidden],
+.account-card [hidden] { display: none !important; }
+#account-shell {
+  position: relative;
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  overflow: auto;
+  padding: 1.5rem;
+}
+.account-card {
+  display: grid;
+  gap: 1rem;
+  width: min(100%, 28rem);
+  padding: clamp(1.25rem, 5vw, 2.5rem);
+}
+.account-card h1, .account-card p { margin: 0; }
+.account-card form, #account-profile-choice { display: grid; gap: .85rem; }
+.account-card label { display: grid; gap: .5rem; }
+.account-card .button-row { flex-wrap: wrap; }
+#account-status { min-height: 1.25em; }
+#active-account summary { cursor: pointer; }
+#active-account-email { display: block; overflow-wrap: anywhere; margin: .5rem 0; }
+#active-account button { width: 100%; }

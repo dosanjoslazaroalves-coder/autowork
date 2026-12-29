@@ -1,6 +1,6 @@
 [package]
 name = "autowork-desktop"
-version = "0.5.2"
+version = "0.5.3"
 description = "AUTOWORK desktop shell"
 authors = ["AUTOWORK"]
 edition = "2021"
@@ -20,5 +20,5 @@ serde_json = "1"
 tauri = { version = "2", features = [] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-global-shortcut = "2"
-tokio = { version = "1", features = ["time"] }
+tokio = { version = "1", features = ["time", "sync"] }
 uuid = { version = "1", features = ["v4"] }
