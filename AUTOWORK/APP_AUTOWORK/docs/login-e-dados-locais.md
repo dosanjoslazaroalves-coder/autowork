@@ -22,6 +22,14 @@ Na primeira abertura do perfil, o usuário pode importar as bases SQLite de uma 
 
 O projeto precisa apenas do Supabase Auth. A agenda e o histórico continuam no SQLite e nenhuma tabela da aplicação precisa ser criada no Postgres.
 
+## Testar o código sem SMTP próprio
+
+No plano gratuito, o hook HTTPS **Send Email** do Supabase pode entregar o código pela API de um provedor de e-mail. Para um teste individual sem domínio próprio, o Resend permite enviar de `onboarding@resend.dev` para o endereço da própria conta Resend. Use esse mesmo endereço para pedir o código no AutoWork. Para entregar a outros endereços, será necessário verificar um domínio de envio. [Hook do Supabase](https://supabase.com/docs/guides/auth/auth-hooks/send-email-hook) · [Destinatário de teste no Resend](https://resend.com/docs/api-reference/errors)
+
+1. Crie uma chave de envio no Resend e guarde-a apenas nos segredos da função no Supabase.
+2. Configure o exemplo HTTP do **Send Email Hook** com o remetente de teste. Valide a assinatura do webhook antes de ler o evento. Envie `email_data.token` no corpo do e-mail para os eventos de confirmação de cadastro e de login por e-mail. Mantenha o segredo de assinatura na função e evite registrar o código em logs.
+3. Ative o hook no painel **Authentication → Auth Hooks**. No AutoWork, envie o pedido de código para o endereço da conta Resend. Digite o código recebido diretamente no aplicativo e verifique se a Central abriu.
+
 ## Verificar a configuração
 
 - Entre com um endereço autorizado a receber e-mails e confira que um código incorreto mantém o aplicativo bloqueado.
