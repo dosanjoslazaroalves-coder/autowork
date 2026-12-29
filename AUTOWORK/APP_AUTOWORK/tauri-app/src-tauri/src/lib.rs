@@ -1,8 +1,8 @@
+mod accounts;
 mod bridge;
 mod quick;
 
 use serde_json::json;
-use std::sync::Arc;
 use std::sync::Mutex;
 use tauri::{Emitter, Manager, RunEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
@@ -35,7 +35,7 @@ pub fn run() {
                 .with_handler(|app, _, event| {
                     if event.state() == ShortcutState::Pressed {
                     let handle = app.clone();
-                    tauri::async_runtime::spawn(async move { let _ = quick::open(&handle); });
+                        tauri::async_runtime::spawn(async move { let _ = quick::open(&handle).await; });
                     }
                 })
                 .build(),
@@ -55,12 +55,15 @@ pub fn run() {
                 json!({"shortcut":shortcut,
                 "registered":registered.is_ok(),"error":registered.err().map(|e|e.to_string())}),
             )));
-            let bridge = Arc::new(bridge::CoreBridge::new(app.handle().clone()));
-            app.manage(bridge.clone());
-            tauri::async_runtime::spawn(bridge.clone().event_pump());
+            app.manage(accounts::Accounts::new(accounts::data_directory(app.handle())?));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            accounts::account_status,
+            accounts::account_request_code,
+            accounts::account_verify_code,
+            accounts::account_open_profile,
+            accounts::account_sign_out,
             bridge::get_core_status,
             bridge::send_command,
             bridge::start_voice,
@@ -76,8 +79,8 @@ pub fn run() {
 
     app.run(|handle, event| {
         if matches!(event, RunEvent::Exit) {
-            if let Some(bridge) = handle.try_state::<Arc<bridge::CoreBridge>>() {
-                bridge.shutdown();
+            if let Some(accounts) = handle.try_state::<accounts::Accounts>() {
+                accounts.shutdown();
             }
         }
     });

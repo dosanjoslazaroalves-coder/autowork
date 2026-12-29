@@ -2,9 +2,30 @@
 <html lang="pt-BR">
 <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#000000"><title>AUTOWORK — Neural Core Edition</title><link rel="stylesheet" href="./styles.css"></head>
 <body>
-<a class="skip-link" href="#command-input">Ir para a mensagem</a>
+<a class="skip-link" href="#command-input" hidden>Ir para a mensagem</a>
 <canvas id="neural-network" aria-hidden="true"></canvas>
-<div class="app-shell">
+<main id="account-shell" aria-labelledby="account-title">
+  <section class="panel account-card">
+    <div class="brand"><span class="brand-icon" aria-hidden="true">⏣</span><strong>AUTOWORK</strong></div>
+    <h1 id="account-title">Entrar no AutoWork</h1>
+    <p id="account-intro">Use seu e-mail para receber um código de acesso. A agenda, o histórico e as preferências ficam neste PC.</p>
+    <form id="account-email-form" hidden>
+      <label>E-mail<input id="account-email" type="email" maxlength="254" autocomplete="email" required></label>
+      <button class="primary" type="submit">Enviar código</button>
+    </form>
+    <form id="account-code-form" hidden>
+      <label>Código do e-mail<input id="account-code" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="10" pattern="[0-9]{6,10}" required></label>
+      <button class="primary" type="submit">Entrar</button>
+      <div class="button-row"><button id="account-resend" type="button">Reenviar código</button><button id="account-back" type="button">Trocar e-mail</button></div>
+    </form>
+    <div id="account-profile-choice" hidden>
+      <div class="button-row"><button id="account-import" class="primary" type="button">Importar dados deste PC</button><button id="account-empty" type="button">Começar com perfil vazio</button></div>
+      <button id="account-cancel" type="button">Sair da conta</button>
+    </div>
+    <p id="account-status" role="status" aria-live="polite">Verificando o login…</p>
+  </section>
+</main>
+<div class="app-shell" hidden>
   <aside class="sidebar" aria-label="Espaço de trabalho">
     <div class="brand"><span class="brand-icon" aria-hidden="true">⏣</span><div class="nav-text"><strong>AUTOWORK</strong><span>NEURAL CORE EDITION</span></div></div>
     <button id="new-chat" class="primary" aria-label="Novo chat"><span aria-hidden="true">＋</span><span class="nav-text">Novo chat</span></button>
@@ -18,7 +39,7 @@
       <button data-page="settings" aria-label="Configurações"><span aria-hidden="true">⚙</span><span class="nav-text">Configurações</span></button>
       <button data-page="diagnostics" aria-label="Diagnóstico"><span aria-hidden="true">⌁</span><span class="nav-text">Diagnóstico</span></button>
     </nav>
-    <div class="sidebar-foot"><button id="open-quick" aria-label="Abrir acesso rápido"><span aria-hidden="true">⌥</span><span class="nav-text">Acesso rápido</span></button><p class="nav-text"><i class="dot" id="sidebar-dot"></i><span id="sidebar-status">Iniciando</span></p><small class="nav-text">AUTOWORK <span>0.5.2</span></small></div>
+    <div class="sidebar-foot"><button id="open-quick" aria-label="Abrir acesso rápido"><span aria-hidden="true">⌥</span><span class="nav-text">Acesso rápido</span></button><details id="active-account"><summary aria-label="Conta">Conta</summary><small id="active-account-email"></small><button id="account-sign-out" type="button">Sair da conta</button></details><p class="nav-text"><i class="dot" id="sidebar-dot"></i><span id="sidebar-status">Iniciando</span></p><small class="nav-text">AUTOWORK <span>0.5.2</span></small></div>
   </aside>
   <main class="main-area" id="main">
     <header class="topbar"><div class="heading"><button id="collapse-sidebar" aria-label="Recolher barra lateral" aria-expanded="true">☰</button><div><span class="eyebrow">SEU TEMPO. AMPLIADO.</span><h1 id="page-title">Central</h1></div></div><div class="top-actions"><button id="open-palette" aria-label="Abrir paleta de comandos"><span>Pesquisar</span><kbd>Ctrl K</kbd></button><span class="connection-pill"><i id="connection-dot" class="dot"></i><span id="connection-label">Inicializando</span></span></div></header>
@@ -57,5 +78,5 @@
 <dialog id="edit-dialog" aria-labelledby="edit-title"><form method="dialog" id="edit-form"><h2 id="edit-title">Renomear conversa</h2><label>Novo nome<input id="edit-value" maxlength="120" required></label><div class="button-row"><button value="cancel" formnovalidate>Cancelar</button><button class="primary" value="save">Salvar</button></div></form></dialog>
 <dialog id="external-dialog" aria-labelledby="external-title"><h2 id="external-title">Enviar conteúdo dos anexos?</h2><p>O texto extraído será enviado ao Gemini somente se a solicitação for conversacional e o provedor estiver habilitado e elegível. Revise dados pessoais e confidenciais antes de autorizar. A interpretação operacional não recebe o conteúdo do arquivo.</p><div class="button-row"><button id="attachment-local">Manter local</button><button id="attachment-authorize" class="primary">Autorizar para esta mensagem</button></div></dialog>
 <div id="live-status" role="status" aria-live="polite" class="sr-only"></div><div id="toast" class="toast" role="status" hidden></div>
-<script type="module" src="./js/main.js"></script>
+<script type="module" src="./js/account.js"></script>
 </body></html>

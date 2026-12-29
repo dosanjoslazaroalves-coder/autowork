@@ -6,18 +6,17 @@ import {renderChat} from './chat.js';
 import {attachmentsUI} from './attachments-ui.js';
 import {pagesUI} from './pages.js';
 import {settingsUI,matchesShortcut} from './settings.js';
+import {profileKey} from './account.js';
 
 const titles={routines:'Rotinas e agenda',home:'Central',history:'Histórico',memory:'Memória',productivity:'Automações',capabilities:'Funcionalidades',plugins:'Plugins',settings:'Configurações',diagnostics:'Diagnóstico'};
 const operations={INICIALIZANDO:['STARTING','Iniciando o núcleo'],IDLE:['IDLE','Pronto para seu próximo passo'],OUVINDO:['LISTENING','Ouvindo o microfone'],TRANSCREVENDO:['TRANSCRIBING','Transcrevendo sua frase'],DETECTANDO_WAKE:['THINKING','Verificando ativação'],PROCESSANDO:['THINKING','Interpretando sua solicitação'],IDENTIFICANDO_JANELA:['THINKING','Identificando janela'],RECONHECENDO_INTERFACE:['THINKING','Reconhecendo interface'],LENDO_CONTEUDO:['THINKING','Lendo conteúdo'],VERIFICANDO_RESULTADO:['EXECUTING','Verificando resultado'],EXECUTANDO:['EXECUTING','Executando pelo núcleo'],FALANDO:['SPEAKING','Reproduzindo resposta com Piper'],SUCESSO:['SUCCESS','Resultado confirmado'],ERRO:['ERROR','A operação encontrou uma falha'],ENCERRANDO:['IDLE','Escuta encerrada']};
 const state={connection:'initializing',core:null,desktop:null,messages:[],busy:false,voiceRunning:false,page:'home',eventKeys:new Set(),dropped:0};
 const quick=new URLSearchParams(location.search).get('quick')==='1';document.body.classList.toggle('quick',quick);
 const graphics=startGraphics(value=>{$('#diag-fps').textContent=`${value} FPS · ${value?(1000/value).toFixed(1):'—'} ms/quadro`;});
-const settings=settingsUI(graphics,state);
+const settings=settingsUI(graphics,state,profileKey);
 const attachments=attachmentsUI();
 let controlsKey='',operationKey='';
-let syncing=null, refreshTimer=null, firstSync=true, lastPid=null,lastMetrics=0,lastAnnounced='',requestInFlight=false;
-let cache={};try{cache=JSON.parse(localStorage.getItem('autowork.desktop.snapshot.v050')||'{}');}catch{}
-if(Array.isArray(cache.messages))state.messages=cache.messages.filter(m=>m&&typeof m.text==='string'&&['user','assistant'].includes(m.role)).slice(-100).map(m=>m.status==='pending'?{...m,status:'unknown'}:m);
+let syncing=null, refreshTimer=null, lastPid=null,lastMetrics=0,lastAnnounced='',requestInFlight=false;
 const pages=pagesUI(state,reload,send,selectConversation);
 
 function setControls(){
@@ -76,17 +75,11 @@ async function reload(){
   if(syncing)return syncing;
   syncing=(async()=>{
     const data=await api('desktop');if(!Array.isArray(data.messages)||!data.active_conversation)throw new Error('Contrato desktop inválido.');
-    if(firstSync){
-      firstSync=false;
-      let legacy=[];try{legacy=JSON.parse(localStorage.getItem('autowork.desktop.transcript.v1')||'[]');}catch{}
-      if(Array.isArray(legacy)&&legacy.length){await api('messages.import',{messages:legacy.slice(-500)});data.messages=(await api('messages')).items;}
-    }
     state.desktop=data;state.messages=data.messages;
     $('#conversation-title').textContent=data.conversations.find(c=>c.id===data.active_conversation)?.title||'Conversa';
     $('#load-older').hidden=data.messages.length<100;
     $('#suggestions').replaceChildren(...data.suggestions.slice(0,2).map(item=>button(item.name,()=>send(item.command))));
     renderChat(state.messages,reconcile,state.desktop?.attachments||[]);setControls();
-    try{localStorage.setItem('autowork.desktop.snapshot.v050',JSON.stringify({conversation:data.active_conversation,messages:data.messages.slice(-100)}));}catch{}
     renderPalette();
   })().finally(()=>{syncing=null;});return syncing;
 }

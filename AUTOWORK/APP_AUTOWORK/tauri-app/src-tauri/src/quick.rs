@@ -1,3 +1,4 @@
+use crate::accounts::Accounts;
 use serde_json::{json, Value};
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
@@ -5,7 +6,17 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut};
 
 pub struct QuickShortcut(pub Mutex<Value>);
 
-pub fn open(app: &AppHandle) -> Result<(), String> {
+pub async fn open(app: &AppHandle) -> Result<(), String> {
+    let accounts = app.state::<Accounts>();
+    let guard = accounts.lock().await;
+    if !Accounts::is_active(&guard) {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.show();
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+        return Err("Entre na sua conta para abrir o acesso rápido.".into());
+    }
     if let Some(window) = app.get_webview_window("quick") {
         window.show().map_err(|e| e.to_string())?;
         window.unminimize().map_err(|e| e.to_string())?;
@@ -25,7 +36,7 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn open_quick(app: AppHandle) -> Result<(), String> {
-    open(&app)
+    open(&app).await
 }
 
 #[tauri::command]
@@ -38,11 +49,16 @@ pub fn quick_shortcut_status(state: State<'_, QuickShortcut>) -> Value {
 }
 
 #[tauri::command]
-pub fn set_quick_shortcut(
+pub async fn set_quick_shortcut(
     shortcut: String,
     app: AppHandle,
     state: State<'_, QuickShortcut>,
 ) -> Result<Value, String> {
+    let accounts = app.state::<Accounts>();
+    let account = accounts.lock().await;
+    if !Accounts::is_active(&account) {
+        return Err("Entre na sua conta para alterar os atalhos.".into());
+    }
     if shortcut.len() > 80
         || !(shortcut.contains("Control+")
             || shortcut.contains("Alt+")

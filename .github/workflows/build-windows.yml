@@ -90,7 +90,13 @@ jobs:
           }
 
       - name: Build the Python sidecar and Tauri NSIS installer
+        env:
+          AUTOWORK_AUTH_URL: ${{ vars.AUTOWORK_AUTH_URL }}
+          AUTOWORK_AUTH_PUBLISHABLE_KEY: ${{ vars.AUTOWORK_AUTH_PUBLISHABLE_KEY }}
         run: ./APP_AUTOWORK/tauri-app/scripts/run-tauri.ps1 -Mode build -Locked
+
+      - name: Run native desktop tests
+        run: cargo test --locked --release --manifest-path APP_AUTOWORK/tauri-app/src-tauri/Cargo.toml --lib
 
       - name: Collect the installer, checksum and build metadata
         run: |
