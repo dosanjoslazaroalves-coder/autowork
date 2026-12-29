@@ -69,15 +69,21 @@ jobs:
           AUTOWORK_UI_RENDERER: canvas
         run: pnpm --dir APP_AUTOWORK run test:ui
 
-      - name: Verify release version
+      - name: Verify release version and login configuration
         if: github.event_name == 'release'
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
+          AUTOWORK_AUTH_URL: ${{ vars.AUTOWORK_AUTH_URL }}
+          AUTOWORK_AUTH_PUBLISHABLE_KEY: ${{ vars.AUTOWORK_AUTH_PUBLISHABLE_KEY }}
         run: |
           $config = Get-Content -Raw APP_AUTOWORK/tauri-app/src-tauri/tauri.conf.json | ConvertFrom-Json
           $baseTag = "v$($config.version)"
           if ($env:RELEASE_TAG -cne $baseTag -and -not $env:RELEASE_TAG.StartsWith("$baseTag-", [StringComparison]::Ordinal)) {
             throw "Release tag $env:RELEASE_TAG does not match Tauri version $($config.version)."
+          }
+          if ($env:AUTOWORK_AUTH_URL -cnotmatch '^https://[a-z0-9]{20}\.supabase\.co/?$' -or
+              $env:AUTOWORK_AUTH_PUBLISHABLE_KEY -cnotmatch '^sb_publishable_[A-Za-z0-9_-]+$') {
+            throw 'A valid Supabase project URL and publishable key are required for a release with login.'
           }
 
       - name: Download and verify the Piper voice

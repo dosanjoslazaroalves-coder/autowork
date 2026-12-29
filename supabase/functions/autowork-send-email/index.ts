@@ -5,7 +5,8 @@ const SEND_EMAIL = "https://api.resend.com/emails";
 interface Settings {
   hookSecret: string;
   resendKey: string;
-  recipient: string;
+  testRecipient: string;
+  fromEmail?: string;
 }
 
 function fail(status: number, message: string): Response {
@@ -14,12 +15,16 @@ function fail(status: number, message: string): Response {
 
 export function mailHook(settings: Settings, send: typeof fetch = fetch) {
   const secret = settings.hookSecret.replace(/^v1,whsec_/, "");
-  const recipient = settings.recipient.trim().toLowerCase();
+  const testRecipient = settings.testRecipient.trim().toLowerCase();
+  const fromEmail = settings.fromEmail?.trim() ?? "";
+  const invalidSender = fromEmail !== "" &&
+    (!/^[\w.+-]+@(?:[a-z0-9-]+\.)+[a-z0-9-]+$/i.test(fromEmail) ||
+      /@(?:[^@]+\.)?resend\.dev$/i.test(fromEmail));
 
   return async (request: Request): Promise<Response> => {
     if (request.method !== "POST") return fail(405, "Método não permitido.");
-    if (!secret || !settings.resendKey || !recipient) {
-      return fail(503, "Remetente de teste ainda não configurado.");
+    if (!secret || !settings.resendKey || invalidSender || (!fromEmail && !testRecipient)) {
+      return fail(503, "Remetente de e-mail ainda não configurado.");
     }
 
     let event: {
@@ -38,8 +43,12 @@ export function mailHook(settings: Settings, send: typeof fetch = fetch) {
     const email = event?.user?.email;
     const action = event?.email_data?.email_action_type;
     const code = event?.email_data?.token;
-    if (typeof email !== "string" || email.trim().toLowerCase() !== recipient) {
+    const destination = typeof email === "string" ? email.trim() : "";
+    if (!fromEmail && destination.toLowerCase() !== testRecipient) {
       return fail(403, "Destinatário fora do teste autorizado.");
+    }
+    if (!/^[^\s@<>]+@[^\s@<>]+$/.test(destination)) {
+      return fail(400, "Destinatário inválido.");
     }
     if ((action !== "signup" && action !== "magiclink") ||
         typeof code !== "string" || !/^\d{6,10}$/.test(code)) {
@@ -60,8 +69,8 @@ export function mailHook(settings: Settings, send: typeof fetch = fetch) {
           "Idempotency-Key": `autowork-login/${deliveryId}`,
         },
         body: JSON.stringify({
-          from: "AutoWork <onboarding@resend.dev>",
-          to: [recipient],
+          from: `AutoWork <${fromEmail || "onboarding@resend.dev"}>`,
+          to: [destination],
           subject: "Seu código de acesso ao AutoWork",
           text: `Seu código de acesso é ${code}. Digite-o no aplicativo AutoWork. Se você não pediu este código, ignore este e-mail.`,
         }),
@@ -82,7 +91,8 @@ export default {
     return mailHook({
       hookSecret: Deno.env.get("AUTOWORK_EMAIL_HOOK_SECRET") ?? "",
       resendKey: Deno.env.get("AUTOWORK_RESEND_API_KEY") ?? "",
-      recipient: Deno.env.get("AUTOWORK_EMAIL_TEST_RECIPIENT") ?? "",
+      testRecipient: Deno.env.get("AUTOWORK_EMAIL_TEST_RECIPIENT") ?? "",
+      fromEmail: Deno.env.get("AUTOWORK_EMAIL_FROM"),
     })(request);
   },
 };
