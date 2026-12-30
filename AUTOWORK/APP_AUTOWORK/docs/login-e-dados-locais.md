@@ -1,6 +1,6 @@
 # Login do AutoWork e dados locais
 
-O AutoWork usa o Supabase Auth para identificar a conta por um código recebido por e-mail. O primeiro código confirmado também cria a conta. O aplicativo solicita login ao iniciar. Depois de entrar, o perfil local continua disponível durante a sessão sem depender do serviço de login.
+Escolha **Criar conta** para confirmar um novo endereço por código de e-mail. Use **Entrar** para acessar uma conta existente. No Windows, **Manter minha conta conectada neste PC** permite reabrir o AutoWork sem pedir outro código enquanto o Supabase puder renovar a sessão. O Windows protege a credencial salva para o usuário deste PC. **Sair da conta** remove a credencial. O cadastro, o login e a renovação precisam de internet. Depois de entrar, o perfil local continua disponível durante a sessão.
 
 O núcleo e o agendador são iniciados depois da autenticação e encerrados ao sair. O identificador da conta define o perfil SQLite no PC. Agenda, histórico, memórias, anexos e configurações do núcleo ficam nesse perfil. Preferências da interface também são separadas por conta. O atalho global é uma preferência da instalação. Esses perfis separam contas na interface do AutoWork. O acesso aos arquivos no disco segue as permissões da conta Windows.
 
@@ -24,7 +24,7 @@ O projeto precisa apenas do Supabase Auth. A agenda e o histórico continuam no 
 
 ## Envio por SMTP do Gmail
 
-A configuração da v0.5.3 usa uma conta Gmail dedicada como remetente. Em **Authentication → Emails → SMTP Settings**, use `smtp.gmail.com` na porta `587`, informe o Gmail dedicado como usuário e remetente e guarde a senha de app no campo de senha do Supabase. O Google exige verificação em duas etapas para gerar essa senha. [Senhas de app do Google](https://support.google.com/accounts/answer/185833?hl=pt-BR)
+A configuração do AutoWork usa uma conta Gmail dedicada como remetente. Em **Authentication → Emails → SMTP Settings**, use `smtp.gmail.com` na porta `587`, informe o Gmail dedicado como usuário e remetente e guarde a senha de app no campo de senha do Supabase. O Google exige verificação em duas etapas para gerar essa senha. [Senhas de app do Google](https://support.google.com/accounts/answer/185833?hl=pt-BR)
 
 Mantenha `{{ .Token }}` nos modelos de confirmação de cadastro e de login e deixe o hook **Send Email** desativado enquanto o SMTP estiver em uso. Confira os limites do Gmail e do Supabase antes de ampliar o número de usuários. [Limites do Gmail](https://support.google.com/mail/answer/22839?hl=pt-BR) · [Limites do Supabase Auth](https://supabase.com/docs/guides/auth/rate-limits)
 
@@ -45,6 +45,7 @@ No plano gratuito, o hook HTTPS **Send Email** do Supabase pode entregar o códi
 
 ## Verificar a configuração
 
-- Entre com um endereço autorizado a receber e-mails e confira que um código incorreto mantém o aplicativo bloqueado.
-- Entre com o código válido e crie uma conversa e uma rotina de teste. Saia e verifique que o atalho global leva à tela de login.
+- Crie uma conta com um endereço autorizado a receber e-mails e confira que um código incorreto mantém o aplicativo bloqueado.
+- Entre com o código válido e crie uma conversa e uma rotina de teste. Feche e reabra o AutoWork com a opção de manter a conta conectada marcada. Confira que ele abre o mesmo perfil e que você consegue reencontrar a conversa no **Histórico**.
+- Use **Sair da conta** e verifique que reabrir o app e acionar o atalho global levam à tela de login.
 - Entre com outro e-mail e confira que os dados da primeira conta não aparecem. Volte à primeira conta para confirmar a persistência no mesmo PC.

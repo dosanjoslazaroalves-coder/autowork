@@ -65,12 +65,14 @@ struct User {
 struct VerifiedSession {
     user: User,
     access_token: String,
+    refresh_token: String,
 }
 
 pub struct ActiveAccount {
     session: VerifiedSession,
     profile: PathBuf,
     runtime: Option<Arc<CoreBridge>>,
+    session_notice: Option<&'static str>,
 }
 
 pub struct Accounts {
@@ -87,6 +89,8 @@ pub struct AccountView {
     profile_key: Option<String>,
     active: bool,
     legacy_available: bool,
+    remember_supported: bool,
+    session_notice: Option<&'static str>,
 }
 
 impl Accounts {
@@ -124,11 +128,99 @@ impl Accounts {
             email: account.as_ref().map(|a| a.session.user.email.clone()),
             profile_key: account.as_ref().map(|a| format!("{}:{}", self.provider.as_ref().expect("provedor autenticado").project, a.session.user.id)),
             active,
+            remember_supported: cfg!(windows),
+            session_notice: account.as_ref().and_then(|a| a.session_notice),
             legacy_available: account.as_ref().is_some_and(|a| !active && !a.profile.exists()
                 && ["desktop.sqlite3", "agenda.sqlite3", "requests.sqlite3"].iter()
                     .any(|name| self.directory.join(name).is_file())
                 && !self.directory.join("legacy-profile-imported").exists()),
         }
+    }
+
+    fn prepare_account(&self, provider: &Provider, session: VerifiedSession, remember: bool) -> ActiveAccount {
+        let profile = self.directory.join("profiles").join(&provider.project).join(session.user.id.to_string());
+        #[cfg(windows)]
+        let session_notice = if remember {
+            let saved = crate::saved_session::SavedSession {
+                user_id: session.user.id.to_string(),
+                refresh_token: session.refresh_token.clone(),
+            };
+            crate::saved_session::write(&self.session_path(provider), &saved).err()
+                .map(|_| "O Windows não conseguiu salvar a sessão. Você poderá precisar de um código ao reabrir.")
+        } else {
+            None
+        };
+        #[cfg(not(windows))]
+        let session_notice = {
+            let _ = remember;
+            None
+        };
+        ActiveAccount { session, profile, runtime: None, session_notice }
+    }
+
+    #[cfg(windows)]
+    fn session_path(&self, provider: &Provider) -> PathBuf {
+        self.directory.join(format!("session-{}.bin", provider.project))
+    }
+
+    fn clear_saved_session(&self) -> Result<(), String> {
+        #[cfg(windows)]
+        if let Some(provider) = &self.provider {
+            crate::saved_session::clear(&self.session_path(provider))
+                .map_err(|_| "Não foi possível remover a sessão salva neste PC. Tente novamente.")?;
+        }
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    async fn restore(&self, provider: &Provider) -> Result<Option<ActiveAccount>, RestoreError> {
+        let Some(saved) = crate::saved_session::read(&self.session_path(provider))
+            .map_err(|_| RestoreError::Retry("O Windows não conseguiu abrir a sessão salva."))?
+        else {
+            return Ok(None);
+        };
+        let response = self.client.post(provider.endpoint("/auth/v1/token?grant_type=refresh_token"))
+            .header("apikey", &provider.key)
+            .json(&json!({"refresh_token": saved.refresh_token}))
+            .send().await.map_err(|_| RestoreError::Retry("Sem conexão para restaurar sua sessão."))?;
+        if !response.status().is_success() {
+            let status = response.status();
+            if status.is_client_error() && status != StatusCode::TOO_MANY_REQUESTS {
+                let error = response.json::<serde_json::Value>().await.unwrap_or_default();
+                if matches!(error.get("error_code").and_then(serde_json::Value::as_str),
+                    Some("refresh_token_not_found" | "refresh_token_already_used" | "session_not_found"
+                        | "session_expired" | "user_not_found" | "user_banned"))
+                {
+                    return Err(RestoreError::Expired);
+                }
+            }
+            return Err(RestoreError::Retry("O serviço de login não conseguiu restaurar a sessão agora."));
+        }
+        let session: VerifiedSession = response.json().await
+            .map_err(|_| RestoreError::Retry("Resposta de renovação de sessão inválida."))?;
+        if !session.valid() || session.user.id.to_string() != saved.user_id {
+            return Err(RestoreError::Expired);
+        }
+        Ok(Some(self.prepare_account(provider, session, true)))
+    }
+
+    async fn status(&self) -> Result<AccountView, String> {
+        #[cfg_attr(not(windows), allow(unused_mut))]
+        let mut account = self.account.lock().await;
+        #[cfg(windows)]
+        if let Some(provider) = self.provider.as_ref().filter(|_| account.is_none()) {
+            match self.restore(provider).await {
+                Ok(restored) => *account = restored,
+                Err(RestoreError::Expired) => {
+                    self.clear_saved_session()?;
+                    let mut view = self.view(&account);
+                    view.session_notice = Some("Sua sessão expirou. Peça um novo código para entrar.");
+                    return Ok(view);
+                }
+                Err(RestoreError::Retry(message)) => return Err(message.into()),
+            }
+        }
+        Ok(self.view(&account))
     }
 
     pub fn shutdown(&self) {
@@ -137,6 +229,19 @@ impl Accounts {
                 runtime.shutdown();
             }
         }
+    }
+}
+
+#[cfg(windows)]
+enum RestoreError {
+    Expired,
+    Retry(&'static str),
+}
+
+impl VerifiedSession {
+    fn valid(&self) -> bool {
+        !self.user.id.is_nil() && email_address(&self.user.email).is_ok()
+            && !self.access_token.is_empty() && !self.refresh_token.is_empty()
     }
 }
 
@@ -164,12 +269,11 @@ fn auth_error(status: StatusCode, verification: bool) -> String {
 
 #[tauri::command]
 pub async fn account_status(accounts: State<'_, Accounts>) -> Result<AccountView, String> {
-    let account = accounts.account.lock().await;
-    Ok(accounts.view(&account))
+    accounts.status().await
 }
 
 #[tauri::command]
-pub async fn account_request_code(email: String, accounts: State<'_, Accounts>) -> Result<(), String> {
+pub async fn account_request_code(email: String, create_account: bool, accounts: State<'_, Accounts>) -> Result<(), String> {
     let email = email_address(&email)?;
     let provider = accounts.provider.as_ref().ok_or("O provedor de login ainda não está configurado.")?;
     let account = accounts.account.lock().await;
@@ -178,7 +282,7 @@ pub async fn account_request_code(email: String, accounts: State<'_, Accounts>) 
     }
     let response = accounts.client.post(provider.endpoint("/auth/v1/otp"))
         .header("apikey", &provider.key)
-        .json(&json!({"email": email, "create_user": true}))
+        .json(&json!({"email": email, "create_user": create_account}))
         .send().await.map_err(|_| "Sem conexão com o serviço de login.")?;
     if !response.status().is_success() {
         return Err(auth_error(response.status(), false));
@@ -187,7 +291,7 @@ pub async fn account_request_code(email: String, accounts: State<'_, Accounts>) 
 }
 
 #[tauri::command]
-pub async fn account_verify_code(email: String, code: String, accounts: State<'_, Accounts>) -> Result<AccountView, String> {
+pub async fn account_verify_code(email: String, code: String, remember: bool, accounts: State<'_, Accounts>) -> Result<AccountView, String> {
     let email = email_address(&email)?;
     let code = code.trim();
     if !(6..=10).contains(&code.len()) || !code.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -206,11 +310,13 @@ pub async fn account_verify_code(email: String, code: String, accounts: State<'_
         return Err(auth_error(response.status(), true));
     }
     let session: VerifiedSession = response.json().await.map_err(|_| "Resposta de login inválida.")?;
-    if session.user.id.is_nil() || session.access_token.is_empty() || !session.user.email.eq_ignore_ascii_case(email) {
+    if !session.valid() || !session.user.email.eq_ignore_ascii_case(email) {
         return Err("O serviço retornou uma conta diferente da solicitada.".into());
     }
-    let profile = accounts.directory.join("profiles").join(&provider.project).join(session.user.id.to_string());
-    *account = Some(ActiveAccount { session, profile, runtime: None });
+    if !remember {
+        accounts.clear_saved_session()?;
+    }
+    *account = Some(accounts.prepare_account(provider, session, remember));
     Ok(accounts.view(&account))
 }
 
@@ -233,6 +339,7 @@ pub async fn account_open_profile(app: AppHandle, accounts: State<'_, Accounts>,
 #[tauri::command]
 pub async fn account_sign_out(app: AppHandle, accounts: State<'_, Accounts>) -> Result<(), String> {
     let mut guard = accounts.account.lock().await;
+    accounts.clear_saved_session()?;
     if let Some(account) = guard.take() {
         if let Some(quick) = app.get_webview_window("quick") {
             let _ = quick.close();
@@ -271,5 +378,77 @@ mod tests {
         assert!(config("https://abcdefghijklmnopqrst.supabase.co.example.org", key).is_none());
         assert!(config("https://abcdefghijklmnopqrst.supabase.co", "sb_secret_test").is_none());
         assert!(config("https://abcdefghijklmnopqrst.supabase.co/auth/v1", key).is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn restores_and_rotates_the_session_for_the_same_profile() {
+        use std::{io::{BufRead, BufReader, Read, Write}, net::TcpListener, thread};
+
+        let directory = env::temp_dir().join(format!("autowork-restore-test-{}", Uuid::new_v4()));
+        let user_id = Uuid::new_v4().to_string();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = Url::parse(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
+        let project = "abcdefghijklmnopqrst";
+        let mock = {
+            let user_id = user_id.clone();
+            thread::spawn(move || {
+                let session = json!({"user": {"id": user_id, "email": "pessoa@example.invalid"},
+                    "access_token": "verified-test-access", "refresh_token": "rotated-test-refresh"});
+                for (token, status, body) in [
+                    ("saved-test-refresh", "503 Service Unavailable", json!({})),
+                    ("saved-test-refresh", "200 OK", session),
+                    ("rotated-test-refresh", "400 Bad Request", json!({"error_code": "refresh_token_not_found"})),
+                ] {
+                    let (mut socket, _) = listener.accept().unwrap();
+                    socket.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+                    let mut reader = BufReader::new(&mut socket);
+                    let mut request = String::new();
+                    reader.read_line(&mut request).unwrap();
+                    assert!(request.starts_with("POST /auth/v1/token?grant_type=refresh_token "));
+                    let mut length = 0;
+                    for line in reader.by_ref().lines() {
+                        let line = line.unwrap();
+                        if line.is_empty() {
+                            break;
+                        }
+                        if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length: ") {
+                            length = value.parse().unwrap();
+                        }
+                    }
+                    let mut payload = vec![0; length];
+                    reader.read_exact(&mut payload).unwrap();
+                    assert_eq!(serde_json::from_slice::<serde_json::Value>(&payload).unwrap(), json!({"refresh_token": token}));
+                    write!(socket, "HTTP/1.1 {}\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{}", status, body.to_string().len(), body).unwrap();
+                }
+            })
+        };
+        let new_instance = || {
+            let mut accounts = Accounts::new(directory.clone());
+            accounts.provider = Some(Provider { url: url.clone(), project: project.into(), key: "sb_publishable_test".into() });
+            accounts
+        };
+        let first = new_instance();
+        let saved_path = first.session_path(first.provider.as_ref().unwrap());
+        crate::saved_session::write(&saved_path, &crate::saved_session::SavedSession {
+            user_id: user_id.clone(), refresh_token: "saved-test-refresh".into(),
+        }).unwrap();
+
+        tauri::async_runtime::block_on(async {
+            assert!(first.status().await.is_err());
+            assert!(saved_path.is_file());
+            let reopened = new_instance();
+            let view = reopened.status().await.unwrap();
+            assert_eq!(view.email.as_deref(), Some("pessoa@example.invalid"));
+            assert_eq!(view.profile_key, Some(format!("{project}:{user_id}")));
+            assert_eq!(reopened.lock().await.as_ref().unwrap().profile, directory.join("profiles").join(project).join(&user_id));
+            assert_eq!(crate::saved_session::read(&saved_path).unwrap().unwrap().refresh_token, "rotated-test-refresh");
+            let expired = new_instance().status().await.unwrap();
+            assert!(expired.email.is_none());
+            assert!(expired.session_notice.is_some());
+            assert!(!saved_path.exists());
+        });
+        mock.join().unwrap();
+        fs::remove_dir(directory).unwrap();
     }
 }

@@ -1,14 +1,14 @@
-# AutoWork 0.5.3 para Windows
+# AutoWork 0.5.4 para Windows
 
 Assistente desktop com comandos por texto e voz, respostas faladas, conversa com IA opcional, histórico local e **Rotinas e agenda**. Abre aplicativos e sites, prepara ações com arquivos e executa rotinas após confirmação. Versão experimental para avaliação.
 
-**[Baixar o AutoWork 0.5.3](https://github.com/dosanjoslazaroalves-coder/autowork/releases/tag/v0.5.3)** · [Problemas e sugestões](https://github.com/dosanjoslazaroalves-coder/autowork/issues)
+**[Baixar o AutoWork 0.5.4](https://github.com/dosanjoslazaroalves-coder/autowork/releases/tag/v0.5.4)** · [Problemas e sugestões](https://github.com/dosanjoslazaroalves-coder/autowork/issues)
 
 ## Baixar, instalar e abrir
 
-1. Na página da release, baixe **AUTOWORK_v0.5.3_Setup.exe** em **Assets**.
+1. Na página da release, baixe **AUTOWORK_v0.5.4_Setup.exe** em **Assets**.
 2. Execute o instalador e siga as etapas. A instalação é para o usuário atual. O arquivo não tem assinatura digital; confira a origem e o hash publicado em `SHA256SUMS.txt`.
-3. Abra **AUTOWORK** pelo menu Iniciar, informe seu e-mail e selecione **Enviar código**. Digite o código recebido para abrir a Central. O primeiro acesso cria sua conta.
+3. Abra **AUTOWORK** pelo menu Iniciar. Se for seu primeiro acesso, escolha **Criar conta**. Informe seu e-mail e confirme o código recebido. Use **Manter minha conta conectada neste PC** para retomar sua sessão ao reabrir o aplicativo.
 4. Digite **Que horas são?** e envie. Para voz, permita o microfone nas configurações de privacidade do Windows e use o controle de escuta. O cancelamento é cooperativo.
 
 O login exige internet. Agenda, histórico e preferências ficam em um perfil local por conta. A primeira conta pode importar dados de uma instalação anterior quando o aplicativo oferecer essa opção. [Login e dados locais](AUTOWORK/APP_AUTOWORK/docs/login-e-dados-locais.md)
@@ -76,7 +76,7 @@ O processo oficial gera sidecar PyInstaller, Tauri/Rust e instalador NSIS. Obten
 
 O workflow `AutoWork Windows` roda a suíte do desktop em Windows x64, incluindo as regressões da agenda e da conversão de horários. Também testa a edição de rotina no Edge com a API Python e empacota o instalador oficial. O teste da interface no runner usa o modo Canvas para validar a renderização sem WebGL. O artefato `autowork-windows-x64` contém o executável, `SHA256SUMS.txt` e `BUILD_INFO.json`, que registra o commit e as versões efetivas das dependências e ferramentas. A execução manual pelo Actions gera o mesmo artefato.
 
-Ao publicar uma release usando uma tag que corresponde à versão nos manifests, como `v0.5.3` ou `v0.5.3-preview.1` para a versão 0.5.3, o workflow testa e compila o commit marcado e anexa os arquivos em **Assets**. O instalador é gerado sem assinatura digital. O workflow preserva arquivos de release cujo conteúdo já corresponde ao build e interrompe a publicação se encontrar um arquivo de mesmo nome com conteúdo diferente.
+Ao publicar uma release usando uma tag que corresponde à versão nos manifests, como `v0.5.4` ou `v0.5.4-preview.1` para a versão 0.5.4, o workflow testa e compila o commit marcado e anexa os arquivos em **Assets**. O instalador é gerado sem assinatura digital. O workflow preserva arquivos de release cujo conteúdo já corresponde ao build e interrompe a publicação se encontrar um arquivo de mesmo nome com conteúdo diferente.
 
 A pasta `tests/` na raiz cobre o código histórico. A conversão de fuso desse código tem uma falha conhecida e a suíte do desktop atual é executada a partir de `AUTOWORK/`.
 

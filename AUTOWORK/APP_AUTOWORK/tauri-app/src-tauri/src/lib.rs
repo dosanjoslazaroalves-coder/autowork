@@ -1,4 +1,6 @@
 mod accounts;
+#[cfg(windows)]
+mod saved_session;
 mod bridge;
 mod quick;
 

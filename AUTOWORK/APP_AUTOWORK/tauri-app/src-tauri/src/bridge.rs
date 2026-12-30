@@ -481,6 +481,7 @@ pub async fn desktop_request(
                     "search",
                     body.get("search").and_then(Value::as_str).unwrap_or(""),
                 )])
+                .query(&[("offset", body.get("offset").and_then(Value::as_u64).unwrap_or(0))])
                 .timeout(Duration::from_secs(4))
                 .send()
                 .await

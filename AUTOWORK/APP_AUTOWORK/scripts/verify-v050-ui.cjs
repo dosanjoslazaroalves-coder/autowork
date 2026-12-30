@@ -10,24 +10,64 @@ const data=fs.mkdtempSync(path.join(os.tmpdir(),'autowork-v050-ui-'));const toke
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function freePort(){const server=http.createServer();await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));const port=server.address().port;await new Promise(resolve=>server.close(resolve));return port;}
 (async()=>{
- let child,browser,server,poll;const errors=[];let cursor=0;
+ let child,browser,server,poll,port;const errors=[];let cursor=0;
+ async function stopCore() {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return child?.exitCode;
+  const exiting = new Promise(resolve => child.once('exit', resolve));
+  const timeout = setTimeout(() => child.kill(), 10000);
+  child.stdin.end('shutdown\n');
+  try {
+   return await exiting;
+  } finally {
+   clearTimeout(timeout);
+  }
+ }
  try{
-  fs.mkdirSync(out,{recursive:true});const port=await freePort();
-  const log=fs.openSync(path.join(out,'ui-api.log'),'w');
-  child=spawn(python,[path.join(root,'APP_AUTOWORK/python/api.py')],{cwd:root,windowsHide:true,env:{...process.env,AUTOWORK_API_HOST:'127.0.0.1',AUTOWORK_API_PORT:String(port),AUTOWORK_SESSION_TOKEN:token,AUTOWORK_STATE_DIR:data,AUTOWORK_CONFIG_FILE:path.join(data,'no-credentials.env'),AUTOWORK_TTS_ENABLED:'0',AUTOWORK_PARENT_PID:String(process.pid),CHAVE_API_INTERPRETADOR:'',GROQ_API_KEY:'',GOOGLE_API_KEY:'',GEMINI_API_KEY:'',AUTOWORK_GEMINI_ELEGIVEL:'false'},stdio:['pipe','ignore',log]});
+  fs.mkdirSync(out,{recursive:true});
+  const logPath = path.join(out, 'ui-api.log');
+  fs.writeFileSync(logPath, '');
   async function api(route,method='GET',body,key){const response=await fetch(`http://127.0.0.1:${port}${route}`,{method,headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json',...(key?{'Idempotency-Key':key}:{})},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(15000)});const value=await response.json();if(!response.ok)throw new Error(typeof value.detail==='string'?value.detail:JSON.stringify(value.detail));return value;}
-  const readyBy = Date.now() + 120000;
-  for (;;) {
+  async function startCore() {
+    port = await freePort();
+    const log = fs.openSync(logPath, 'a');
     try {
-      await api('/health');
-      break;
-    } catch (error) {
-      if (child.exitCode !== null || Date.now() >= readyBy) {
-        throw new Error(`Python API did not start. See ${path.join(out, 'ui-api.log')}.`, {cause: error});
+      child = spawn(python, [path.join(root, 'APP_AUTOWORK/python/api.py')], {
+        cwd: root,
+        windowsHide: true,
+        env: {
+          ...process.env,
+          AUTOWORK_API_HOST: '127.0.0.1',
+          AUTOWORK_API_PORT: String(port),
+          AUTOWORK_SESSION_TOKEN: token,
+          AUTOWORK_STATE_DIR: data,
+          AUTOWORK_CONFIG_FILE: path.join(data, 'no-credentials.env'),
+          AUTOWORK_TTS_ENABLED: '0',
+          AUTOWORK_PARENT_PID: String(process.pid),
+          CHAVE_API_INTERPRETADOR: '',
+          GROQ_API_KEY: '',
+          GOOGLE_API_KEY: '',
+          GEMINI_API_KEY: '',
+          AUTOWORK_GEMINI_ELEGIVEL: 'false',
+        },
+        stdio: ['pipe', 'ignore', log],
+      });
+    } finally {
+      fs.closeSync(log);
+    }
+    const readyBy = Date.now() + 120000;
+    for (;;) {
+      try {
+        await api('/health');
+        return;
+      } catch (error) {
+        if (child.exitCode !== null || Date.now() >= readyBy) {
+          throw new Error(`Python API did not start. See ${logPath}.`, {cause: error});
+        }
+        await delay(250);
       }
-      await delay(250);
     }
   }
+  await startCore();
   server=http.createServer((req,res)=>{const pathname=new URL(req.url,'http://localhost').pathname;const file=path.resolve(web,'.'+(pathname==='/'?'/index.html':decodeURIComponent(pathname)));if(!file.startsWith(web+path.sep)){res.writeHead(403);return res.end();}try{res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':file.endsWith('.ttf')?'font/ttf':'text/html');res.end(fs.readFileSync(file));}catch{res.writeHead(404);res.end();}});
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   browser = await chromium.launch({
@@ -128,16 +168,58 @@ async function freePort(){const server=http.createServer();await new Promise(res
   await page.locator('[data-page="history"]').click();await page.locator('#history-search').fill('que horas');await page.waitForFunction(()=>document.querySelector('#history-list').textContent.includes('mensagens'));
   await page.locator('[data-page="home"]').click();await page.evaluate(()=>window.__listeners['core://connection']({payload:{state:'disconnected'}}));assert.ok(await page.locator('#send-button').isDisabled());await page.locator('#command-input').fill('Rascunho preservado');await page.evaluate(()=>window.__listeners['core://connection']({payload:{state:'ready'}}));await page.waitForTimeout(300);assert.equal(await page.locator('#command-input').inputValue(),'Rascunho preservado');
   await page.locator('#command-input').fill('');const before=await page.locator('.message').count();await page.reload();await page.waitForFunction(()=>document.querySelector('#connection-label').textContent==='Núcleo disponível');await page.waitForFunction(n=>document.querySelectorAll('.message').length===n,before);
+
+  const conversationsBefore = await api('/api/conversations');
+  const messagesBefore = await api('/api/messages');
+  assert.ok(messagesBefore.items.length > 0);
+  const retainedRoutine = await api('/api/routines', 'POST', {title: 'Rotina que deve permanecer'});
+  await page.locator('[data-page="routines"]').click();
+  await routineCard.waitFor();
+  const deleteButton = routineCard.getByRole('button', {name: 'Excluir rotina', exact: true});
+  assert.equal(await deleteButton.count(), 0);
+  await assert.rejects(
+    () => api('/api/routines/change', 'POST', {id: routine.id, operation: 'excluir'}),
+    /Só é possível excluir rotinas canceladas/,
+  );
+  await routineCard.getByRole('button', {name: 'Cancelar', exact: true}).click();
+  const deleteDialog = page.getByRole('dialog', {name: 'Excluir rotina cancelada?'});
+  await deleteButton.click();
+  await deleteDialog.getByText(newTitle, {exact: true}).waitFor();
+  await deleteDialog.getByRole('button', {name: 'Manter rotina'}).click();
+  await deleteDialog.waitFor({state: 'hidden'});
+  assert.equal(await routineCard.count(), 1);
+  await deleteButton.click();
+  await deleteDialog.getByRole('button', {name: 'Excluir definitivamente'}).click();
+  await routineCard.waitFor({state: 'detached'});
+  assert.deepEqual((await api('/api/routines')).items, [retainedRoutine]);
+
   await page.locator('#active-account summary').click();
   await page.locator('#account-sign-out').click();
   await page.locator('#account-email').waitFor({state:'visible'});
   assert.equal(await page.locator('.app-shell').isVisible(),false);
   assert.equal(await page.locator('.message').count(),0);
+  clearInterval(poll);
+  assert.equal(await stopCore(), 0);
+  await startCore();
+  await page.reload();
+  await page.locator('#account-email').fill('teste@example.invalid');
+  await page.getByRole('button', {name: 'Enviar código'}).click();
+  await page.locator('#account-code').fill('123456');
+  await page.getByRole('button', {name: 'Entrar', exact: true}).click();
+  await page.waitForFunction(() => document.querySelector('#connection-label').textContent === 'Núcleo disponível');
+  await page.locator('[data-page="routines"]').click();
+  await page.locator('#routine-list').getByRole('heading', {name: retainedRoutine.title, exact: true}).waitFor();
+  assert.equal(await routineCard.count(), 0);
+  assert.deepEqual((await api('/api/routines')).items, [retainedRoutine]);
+  await page.locator('[data-page="history"]').click();
+  await page.locator('#history-list').getByText(`${messagesBefore.items.length} mensagens`, {exact: false}).waitFor();
+  assert.deepEqual(await api('/api/conversations'), conversationsBefore);
+  assert.deepEqual(await api('/api/messages'), messagesBefore);
   assert.deepEqual(errors,[]);
-  const report={backend:'real Python/core; external providers disabled',transport:'Tauri IPC adapter',command:true,deduplication:true,routineRename:true,memory:true,favorites:true,attachments:true,safeMarkdown:true,webgl,scales,reducedMotion:true,keyboardPalette:true,unavailableMicrophoneFallback:true,reconnectionUI:true,historyAfterReload:true,pageErrors:errors};fs.writeFileSync(path.join(out,'ui-validation.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
+  const report={backend:'real Python/core; external providers disabled',transport:'Tauri IPC adapter',command:true,deduplication:true,routineRename:true,routineDeleteAfterRestart:true,historyAfterRestart:true,memory:true,favorites:true,attachments:true,safeMarkdown:true,webgl,scales,reducedMotion:true,keyboardPalette:true,unavailableMicrophoneFallback:true,reconnectionUI:true,historyAfterReload:true,pageErrors:errors};fs.writeFileSync(path.join(out,'ui-validation.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
  }finally{
   clearInterval(poll);await browser?.close();await new Promise(resolve=>server?.close(resolve)||resolve());
-  if(child&&child.exitCode===null){child.stdin.write('shutdown\n');await Promise.race([new Promise(resolve=>child.once('exit',resolve)),delay(10000)]);if(child.exitCode===null)child.kill();}
+  await stopCore();
   const resolved=path.resolve(data);if(resolved.startsWith(path.resolve(os.tmpdir())+path.sep)&&path.basename(resolved).startsWith('autowork-v050-ui-'))fs.rmSync(resolved,{recursive:true,force:true});
  }
 })().catch(error=>{console.error(error);process.exitCode=1;});

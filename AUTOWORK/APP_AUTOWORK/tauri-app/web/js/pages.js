@@ -4,9 +4,34 @@ import {$, node, button, row, time, notice} from "./dom.js";
 export function pagesUI(state, reload, send, selectConversation) {
   let memoryItems=[];
   const list=(selector, items, empty)=>{const box=$(selector);box.replaceChildren(...items);if(!items.length)box.append(node("p",empty));};
-  async function history() {
-    const {items}=await api("conversations",{search:$("#history-search").value});
-    list("#history-list",items.map(item=>row(item.title,`${new Date(item.created_at).toLocaleDateString("pt-BR",{dateStyle:"long"})} · ${item.count} mensagens`,[button("Abrir conversa",()=>selectConversation(item.id))])),"Nenhuma conversa encontrada.");
+  const historyMore = $("#history-more");
+  let historyOffset = null;
+  let historyRequest = 0;
+  async function history(append = false) {
+    if (append && (historyOffset === null || historyMore.disabled)) return;
+    if (!append) historyOffset = null;
+    const request = ++historyRequest;
+    historyMore.disabled = true;
+    try {
+      const {items, next_offset} = await api("conversations", {
+        search: $("#history-search").value.trim(),
+        offset: historyOffset ?? 0
+      });
+      if (request !== historyRequest) return;
+      const rows = items.map(item => row(
+        item.title,
+        `${new Date(item.created_at).toLocaleDateString("pt-BR", {dateStyle: "long"})} · ${item.count} mensagens`,
+        [button("Abrir conversa", () => selectConversation(item.id))]
+      ));
+      if (append) $("#history-list").append(...rows);
+      else list("#history-list", rows, "Nenhuma conversa encontrada.");
+      historyOffset = next_offset ?? null;
+    } finally {
+      if (request === historyRequest) {
+        historyMore.hidden = historyOffset === null;
+        historyMore.disabled = false;
+      }
+    }
   }
   async function memory() {
     const value=await api("memory");memoryItems=value.items;
@@ -50,7 +75,13 @@ export function pagesUI(state, reload, send, selectConversation) {
     $("#favorite-form").reset();$("#favorite-id").value="";await reload();await productivity();notice("Favorito salvo.");
   })().catch(notice);});
   let searchTimer;
-  $("#history-search").addEventListener("input",()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>void history().catch(notice),180);});
+  $("#history-search").addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    historyRequest++;
+    historyMore.hidden = true;
+    searchTimer = setTimeout(() => void history().catch(notice), 180);
+  });
+  historyMore.addEventListener("click", () => void history(true).catch(notice));
   $("#capabilities-search").addEventListener("input",capabilities);
   return {show(page){return ({history,memory,productivity,capabilities,plugins}[page]||(()=>{}))();}};
 }
