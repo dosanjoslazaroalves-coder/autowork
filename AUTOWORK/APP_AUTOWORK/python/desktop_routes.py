@@ -104,7 +104,7 @@ def make_router(service, store, operation_gate):
     def desktop():
         from providers.diagnostico_chatbot import diagnosticar
         gemini = diagnosticar()
-        return {"version": "0.5.3", "protocol": 1, "active_conversation": store.active_id,
+        return {"version": "0.5.4", "protocol": 1, "active_conversation": store.active_id,
                 "conversations": store.conversations(limit=100), "messages": store.messages(),
                 "favorites": store.favorites(), "attachments": store.attachments(),
                 "suggestions": SUGGESTIONS, "plugins": catalog(store),
@@ -115,7 +115,9 @@ def make_router(service, store, operation_gate):
 
     @router.get("/conversations")
     def conversations(search: str = Query(default="", max_length=200), offset: int = Query(default=0, ge=0)):
-        return {"items": store.conversations(search, offset=offset)}
+        page_size = 100
+        items = store.conversations(search, limit=page_size + 1, offset=offset)
+        return {"items": items[:page_size], "next_offset": offset + page_size if len(items) > page_size else None}
 
     @router.post("/conversations")
     @guarded

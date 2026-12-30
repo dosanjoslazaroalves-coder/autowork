@@ -104,6 +104,16 @@ class AgendaLocal:
             return {'id': id, 'state': row['state']}
 
     def update(self, id, operation):
+        if operation == 'excluir':
+            with self.lock, self.db:
+                deleted = self.db.execute(
+                    "DELETE FROM agenda WHERE id=? AND state='cancelado'", (id,),
+                ).rowcount
+                if not deleted:
+                    raise ValueError('Só é possível excluir rotinas canceladas.')
+                self._ready.pop(id, None)
+            return {'id': id, 'state': 'excluido'}
+
         if operation == 'desfazer':
             row=next((r for r in self.list() if r['id']==id),None)
             if not row or row['state'] not in ('concluido','erro'):raise ValueError('Organização concluída não encontrada.')

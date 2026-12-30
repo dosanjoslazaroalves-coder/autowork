@@ -4,19 +4,26 @@ import {$, notice} from './dom.js';
 const emailForm = $('#account-email-form');
 const codeForm = $('#account-code-form');
 const profileChoice = $('#account-profile-choice');
+const retryChoice = $('#account-retry-choice');
 let email = '';
+let createAccount = false;
 let loading = false;
 export let profileKey = '';
 
 function page(title, intro, form) {
   $('#account-title').textContent = title;
   $('#account-intro').textContent = intro;
-  for (const panel of [emailForm, codeForm, profileChoice]) panel.hidden = panel !== form;
+  for (const panel of [emailForm, codeForm, profileChoice, retryChoice]) panel.hidden = panel !== form;
   $('#account-status').textContent = '';
 }
 
 function showEmail() {
-  page('Entrar no AutoWork', 'Use seu e-mail para receber um código de acesso. A agenda, o histórico e as preferências ficam neste PC.', emailForm);
+  const title = createAccount ? 'Criar conta no AutoWork' : 'Entrar no AutoWork';
+  const intro = createAccount
+    ? 'Confirme seu e-mail para criar sua conta. Suas conversas ficam neste PC.'
+    : 'Use o e-mail da sua conta para receber um código de acesso.';
+  page(title, intro, emailForm);
+  $('#account-mode').textContent = createAccount ? 'Já tenho conta' : 'Criar conta';
   $('#account-email').focus();
 }
 
@@ -41,11 +48,18 @@ async function busy(task) {
 async function openWorkspace(account) {
   profileKey = account.profile_key;
   $('#active-account-email').textContent = account.email;
+  const sessionNotice = $('#active-account-notice');
+  sessionNotice.textContent = account.session_notice || '';
+  sessionNotice.hidden = !account.session_notice;
   $('#account-shell').hidden = true;
   $('.app-shell').hidden = false;
   $('.skip-link').hidden = false;
   try {
     await import('./main.js');
+    if (account.session_notice) {
+      $('#active-account').open = true;
+      notice(account.session_notice);
+    }
   } catch (error) {
     $('#account-shell').hidden = false;
     $('.app-shell').hidden = true;
@@ -55,6 +69,7 @@ async function openWorkspace(account) {
 }
 
 async function showAccount(account) {
+  $('#account-remember-label').hidden = account.remember_supported !== true;
   if (account.active) {
     await openWorkspace(account);
   } else if (account.email) {
@@ -71,17 +86,41 @@ async function showAccount(account) {
     $('#account-import').focus();
   } else if (account.configured) {
     showEmail();
+    $('#account-status').textContent = account.session_notice || '';
   } else {
     page('Login indisponível', 'O provedor de login do AutoWork ainda precisa ser configurado nesta instalação.');
   }
 }
 
+async function restoreAccount() {
+  page('Abrindo o AutoWork', 'Verificando sua sessão…');
+  let account;
+  try {
+    account = await invoke('account_status');
+  } catch (error) {
+    page('Não foi possível abrir sua sessão', 'Tente novamente para manter a sessão salva ou solicite um novo código.', retryChoice);
+    throw error;
+  }
+  await showAccount(account);
+}
+
+$('#account-mode').addEventListener('click', () => {
+  createAccount = !createAccount;
+  showEmail();
+});
+$('#account-retry').addEventListener('click', () => void busy(restoreAccount));
+$('#account-use-code').addEventListener('click', () => void busy(async () => {
+  await invoke('account_sign_out');
+  await restoreAccount();
+}));
+
 emailForm.addEventListener('submit', event => {
   event.preventDefault();
   void busy(async () => {
     email = $('#account-email').value.trim();
-    await invoke('account_request_code', {email});
+    await invoke('account_request_code', {email, createAccount});
     page('Confira seu e-mail', `Digite o código enviado para ${email}.`, codeForm);
+    $('#account-verify').textContent = createAccount ? 'Criar conta' : 'Entrar';
     $('#account-code').value = '';
     $('#account-code').focus();
   });
@@ -89,13 +128,16 @@ emailForm.addEventListener('submit', event => {
 codeForm.addEventListener('submit', event => {
   event.preventDefault();
   void busy(async () => {
-    const account = await invoke('account_verify_code', {email, code: $('#account-code').value});
+    const account = await invoke('account_verify_code', {
+      email, code: $('#account-code').value,
+      remember: !$('#account-remember-label').hidden && $('#account-remember').checked
+    });
     $('#account-code').value = '';
     await showAccount(account);
   });
 });
 $('#account-resend').addEventListener('click', () => void busy(async () => {
-  await invoke('account_request_code', {email});
+  await invoke('account_request_code', {email, createAccount});
   $('#account-status').textContent = 'Novo código enviado.';
   $('#account-code').focus();
 }));
@@ -127,4 +169,4 @@ $('#account-sign-out').addEventListener('click', async event => {
     button.disabled = false;
   }
 });
-void busy(async () => showAccount(await invoke('account_status')));
+void busy(restoreAccount);

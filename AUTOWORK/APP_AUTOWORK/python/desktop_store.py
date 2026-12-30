@@ -81,7 +81,7 @@ class DesktopStore:
         return self._rows("SELECT c.*, (SELECT count(*) FROM messages m WHERE m.conversation_id=c.id) AS count "
                           "FROM conversations c WHERE c.title LIKE ? OR EXISTS "
                           "(SELECT 1 FROM messages m WHERE m.conversation_id=c.id AND m.text LIKE ?) "
-                          "ORDER BY c.created_at DESC LIMIT ? OFFSET ?",
+                          "ORDER BY c.created_at DESC, c.id DESC LIMIT ? OFFSET ?",
                           (f"%{search}%", f"%{search}%", limit, offset))
 
     def create_conversation(self, title="Nova conversa"):

@@ -138,6 +138,25 @@ def test_history_paginates_without_dropping_equal_time_messages(client):
     assert len({m['id'] for m in latest+older})==150
 
 
+def test_history_lists_all_matching_conversations(client, monkeypatch):
+    monkeypatch.setattr("desktop_store.now", lambda: "2026-12-28T15:00:00+00:00")
+    ids = set()
+    for number in range(101):
+        conversation = module.desktop.create_conversation(f"Projeto {number}")
+        ids.add(conversation["id"])
+        module.desktop.add_message("user", "Orçamento anual", "text")
+
+    first = client.get("/api/conversations", params={"search": "Orçamento"}).json()
+    second = client.get("/api/conversations", params={
+        "search": "Orçamento", "offset": first["next_offset"],
+    }).json()
+
+    assert len(first["items"]) == 100
+    assert len(second["items"]) == 1
+    assert second["next_offset"] is None
+    assert {item["id"] for item in first["items"] + second["items"]} == ids
+
+
 def test_memories_require_explicit_external_use(client,monkeypatch):
     client.post('/api/memory',json={'content':'Segredo local','use_external':False})
     item=client.post('/api/memory',json={'content':'Prefiro respostas curtas','source':'Preferência explícita','use_external':True}).json()

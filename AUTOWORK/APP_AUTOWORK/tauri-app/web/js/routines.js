@@ -5,8 +5,10 @@ const actionsInput = $('#routine-actions');
 const actionsLabel = $('#routine-actions-label');
 const actionsNotice = $('#routine-actions-note');
 const saveButton = $('#routine-save');
+const deleteDialog = $('#delete-routine-dialog');
 let editing = null;
-let loading=false;
+let routineToDelete = null;
+let refreshInProgress;
 
 function readForm() {
   return {
@@ -49,8 +51,14 @@ function resetForm() {
   saveButton.textContent = 'Salvar plano para revisão';
 }
 
-async function refresh(){
-  if(loading)return;loading=true;
+function refresh() {
+  refreshInProgress ??= loadRoutines().finally(() => {
+    refreshInProgress = undefined;
+  });
+  return refreshInProgress;
+}
+
+async function loadRoutines() {
   try{
     const data=await api('routines');
     $('#routine-list').replaceChildren(...data.items.map(item=>{
@@ -62,12 +70,33 @@ async function refresh(){
         box.append(button('Cancelar',()=>change('cancelar').catch(notice)),button('Concluir tarefa',()=>change('concluir').catch(notice)));
         box.append(button('Editar plano', () => editRoutine(item)));
       }
+      if (item.state === 'cancelado') {
+        box.append(button('Excluir rotina', () => {
+          routineToDelete = item.id;
+          $('#delete-routine-name').textContent = item.title;
+          deleteDialog.returnValue = '';
+          deleteDialog.showModal();
+        }));
+      }
       if(['concluido','erro'].includes(item.state))box.append(button('Preparar desfazer movimentações',()=>change('desfazer').catch(notice)));
       return box;
     }));
     $('#alias-list').replaceChildren(...data.aliases.map(a=>node('p',`${a.name} · ${a.kind} · ${a.target}`)));
-  }catch(e){notice(e);}finally{loading=false;}
+  }catch(e){notice(e);}
 }
+deleteDialog.addEventListener('close', async () => {
+  const id = routineToDelete;
+  routineToDelete = null;
+  if (deleteDialog.returnValue !== 'delete') return;
+  try {
+    await api('routine.change', {id, operation: 'excluir'});
+    if (editing?.item.id === id) resetForm();
+    await refreshInProgress;
+    await refresh();
+  } catch (error) {
+    notice(error);
+  }
+});
 $('#routine-refresh').addEventListener('click',refresh);
 $('#routine-plan').addEventListener('submit',async e=>{e.preventDefault();try{await api('routine.plan',{text:$('#routine-request').value});await refresh();}catch(err){notice(err);}});
 form.addEventListener('submit', async event => {

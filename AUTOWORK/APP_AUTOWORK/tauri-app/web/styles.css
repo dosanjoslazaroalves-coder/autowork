@@ -24,6 +24,7 @@
 .account-card h1, .account-card p { margin: 0; }
 .account-card form, #account-profile-choice { display: grid; gap: .85rem; }
 .account-card label { display: grid; gap: .5rem; }
+.account-card label.check { display: flex; }
 .account-card .button-row { flex-wrap: wrap; }
 #account-status { min-height: 1.25em; }
 #active-account summary { cursor: pointer; }
