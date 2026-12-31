@@ -77,12 +77,46 @@ async function freePort(){const server=http.createServer();await new Promise(res
     args: expectCanvas ? ['--disable-webgl'] : [],
   });
   const context=await browser.newContext({viewport:{width:1440,height:940}});const page=await context.newPage();page.setDefaultTimeout(30000);page.on('pageerror',error=>errors.push(error.message));
-  let account = {configured:true,email:null,profile_key:null,active:false,legacy_available:false};
+  const email = 'teste@example.invalid';
+  const password = 'Cadastro-de-teste-42';
+  const legacyEmail = 'conta-anterior@example.invalid';
+  const newPassword = 'Nova-senha-de-teste-42';
+  const authCalls = [];
+  let registrationConfirmed = false, recoveryVerified = false;
+  let account = {configured:true,email:null,profile_key:null,active:false,legacy_available:false,remember_supported:true};
   await page.exposeBinding('nativeInvoke',async(_source,action,p={})=>{
+   if(action.startsWith('account_')) authCalls.push(action);
    if(action==='account_status')return account;
-   if(action==='account_request_code'){assert.equal(p.email,'teste@example.invalid');return;}
-   if(action==='account_verify_code'){
+   if (action==='account_request_password_code') {
+     assert.equal(p.email, legacyEmail);
+     return;
+   }
+   if (action==='account_verify_password_code') {
+     assert.deepEqual(p, {email:legacyEmail,code:'654321'});
+     recoveryVerified = true;
+     return;
+   }
+   if (action==='account_set_password') {
+     assert.equal(recoveryVerified, true);
+     assert.deepEqual(p, {password:newPassword,confirmation:newPassword});
+     return;
+   }
+   if (action==='account_register') {
+     assert.deepEqual(p.registration, {name:'Pessoa Teste',gender:'prefiro_nao_informar',
+       email,emailConfirmation:email,password,passwordConfirmation:password});
+     return;
+   }
+   if(action==='account_verify_signup'){
+     assert.equal(p.email, email);
      if(p.code!=='123456')throw new Error('Código inválido ou expirado.');
+     registrationConfirmed = true;
+     account = {...account,email:p.email,profile_key:'test:account'};
+     return account;
+   }
+   if(action==='account_sign_in') {
+     assert.equal(registrationConfirmed, true);
+     assert.equal(p.email, email);
+     if(p.password!==password)throw new Error('E-mail ou senha inválidos.');
      account = {...account,email:p.email,profile_key:'test:account'};
      return account;
    }
@@ -103,15 +137,56 @@ async function freePort(){const server=http.createServer();await new Promise(res
   });
   await page.addInitScript(()=>{window.__listeners={};window.__TAURI__={core:{Channel:class{constructor(){window.__channel=this;}},invoke:(name,payload)=>window.nativeInvoke(name,payload)},event:{listen:async(name,callback)=>{window.__listeners[name]=callback;return ()=>delete window.__listeners[name];}}};});
   await page.goto(`http://127.0.0.1:${server.address().port}`, {waitUntil: 'domcontentloaded', timeout: 60000});
-  await page.locator('#account-email').fill('teste@example.invalid');
-  assert.equal(await page.locator('.app-shell').isVisible(), false);
+  await page.getByRole('button',{name:'Definir ou recuperar senha'}).click();
+  await page.locator('#recover-email').fill(legacyEmail);
   await page.getByRole('button',{name:'Enviar código'}).click();
+  await page.locator('#account-code').fill('654321');
+  await page.getByRole('button',{name:'Confirmar código'}).click();
+  await page.locator('#recover-password').fill(newPassword);
+  await page.locator('#recover-password-confirmation').fill(newPassword);
+  await page.getByRole('button',{name:'Salvar senha'}).click();
+  await page.waitForFunction(()=>document.querySelector('#account-status').textContent.includes('Senha salva'));
+  assert.equal(await page.locator('.app-shell').isVisible(), false);
+
+  await page.getByRole('button',{name:'Criar conta',exact:true}).click();
+  const registrationForm = page.locator('#account-register-form');
+  await registrationForm.getByLabel('Nome',{exact:true}).fill('Pessoa Teste');
+  await registrationForm.getByLabel('Gênero',{exact:true}).selectOption('prefiro_nao_informar');
+  await registrationForm.getByLabel('E-mail',{exact:true}).fill(email);
+  await registrationForm.getByLabel('Confirmar e-mail',{exact:true}).fill('diferente@example.invalid');
+  await registrationForm.getByLabel('Senha',{exact:true}).fill(password);
+  await registrationForm.getByLabel('Confirmar senha',{exact:true}).fill(password);
+  await registrationForm.getByRole('button',{name:'Criar conta',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('#account-status').textContent.includes('endereços de e-mail'));
+  await registrationForm.getByLabel('Confirmar e-mail',{exact:true}).fill(email);
+  await registrationForm.getByLabel('Confirmar senha',{exact:true}).fill('Não-corresponde-42');
+  await registrationForm.getByRole('button',{name:'Criar conta',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('#account-status').textContent.includes('senhas precisam'));
+  assert.equal(authCalls.includes('account_register'), false);
+  await registrationForm.getByLabel('Confirmar senha',{exact:true}).fill(password);
+  await registrationForm.getByRole('button',{name:'Criar conta',exact:true}).click();
+  assert.equal(await page.locator('.app-shell').isVisible(), false);
   await page.locator('#account-code').fill('999999');
-  await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await page.getByRole('button',{name:'Confirmar código'}).click();
   await page.waitForFunction(()=>document.querySelector('#account-status').textContent.includes('Código inválido'));
   await page.locator('#account-code').fill('123456');
-  await page.getByRole('button',{name:'Entrar',exact:true}).click();
+  await page.getByRole('button',{name:'Confirmar código'}).click();
   await page.waitForFunction(()=>document.querySelector('#connection-label').textContent==='Núcleo disponível');
+  await page.locator('#active-account summary').click();
+  await page.locator('#account-sign-out').click();
+  await page.locator('#account-email').waitFor({state:'visible'});
+  await page.locator('#account-email').fill(email);
+  const signInStart = authCalls.length;
+  await page.locator('#account-password').fill('Senha-errada-42');
+  await page.getByRole('button', {name: 'Entrar', exact: true}).click();
+  await page.waitForFunction(()=>document.querySelector('#account-status').textContent.includes('E-mail ou senha inválidos'));
+  await page.locator('#account-password').fill(password);
+  await page.getByRole('button', {name: 'Entrar', exact: true}).click();
+  await page.waitForFunction(() => document.querySelector('#connection-label').textContent === 'Núcleo disponível');
+  assert.equal(await page.locator('#account-code-form').isVisible(), false);
+  assert.deepEqual(authCalls.slice(signInStart).filter(action=>action!=='account_open_profile'),
+    ['account_sign_in','account_sign_in']);
+
   const routine = await api('/api/routines', 'POST', {
     title: 'Arquivos de teste',
     due: new Date(Date.now() + 86400000).toISOString(),
@@ -202,11 +277,11 @@ async function freePort(){const server=http.createServer();await new Promise(res
   assert.equal(await stopCore(), 0);
   await startCore();
   await page.reload();
-  await page.locator('#account-email').fill('teste@example.invalid');
-  await page.getByRole('button', {name: 'Enviar código'}).click();
-  await page.locator('#account-code').fill('123456');
+  await page.locator('#account-email').fill(email);
+  await page.locator('#account-password').fill(password);
   await page.getByRole('button', {name: 'Entrar', exact: true}).click();
   await page.waitForFunction(() => document.querySelector('#connection-label').textContent === 'Núcleo disponível');
+  assert.equal(await page.locator('#account-code-form').isVisible(), false);
   await page.locator('[data-page="routines"]').click();
   await page.locator('#routine-list').getByRole('heading', {name: retainedRoutine.title, exact: true}).waitFor();
   assert.equal(await routineCard.count(), 0);

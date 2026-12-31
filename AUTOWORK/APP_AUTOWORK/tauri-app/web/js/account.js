@@ -1,30 +1,61 @@
 import {invoke} from './bridge.js';
 import {$, notice} from './dom.js';
 
-const emailForm = $('#account-email-form');
+const loginForm = $('#account-email-form');
+const registrationForm = $('#account-register-form');
+const recoveryForm = $('#account-recover-form');
 const codeForm = $('#account-code-form');
+const passwordForm = $('#account-password-form');
 const profileChoice = $('#account-profile-choice');
 const retryChoice = $('#account-retry-choice');
 let email = '';
-let createAccount = false;
+let codePurpose = 'signup';
+let rememberSupported = false;
 let loading = false;
 export let profileKey = '';
 
 function page(title, intro, form) {
   $('#account-title').textContent = title;
   $('#account-intro').textContent = intro;
-  for (const panel of [emailForm, codeForm, profileChoice, retryChoice]) panel.hidden = panel !== form;
+  for (const panel of [loginForm, registrationForm, recoveryForm, codeForm, passwordForm, profileChoice, retryChoice]) {
+    if (panel !== form) {
+      for (const password of panel.querySelectorAll('input[type="password"]')) password.value = '';
+    }
+    panel.hidden = panel !== form;
+  }
   $('#account-status').textContent = '';
 }
 
-function showEmail() {
-  const title = createAccount ? 'Criar conta no AutoWork' : 'Entrar no AutoWork';
-  const intro = createAccount
-    ? 'Confirme seu e-mail para criar sua conta. Suas conversas ficam neste PC.'
-    : 'Use o e-mail da sua conta para receber um código de acesso.';
-  page(title, intro, emailForm);
-  $('#account-mode').textContent = createAccount ? 'Já tenho conta' : 'Criar conta';
-  $('#account-email').focus();
+function showLogin(address = '') {
+  page('Entrar no AutoWork', 'Use o e-mail e a senha da sua conta.', loginForm);
+  $('#account-email').value = address;
+  $(address ? '#account-password' : '#account-email').focus();
+}
+
+function showRegistration(address = '') {
+  page('Criar conta no AutoWork', 'Preencha seus dados. Enviaremos um código para confirmar seu e-mail.', registrationForm);
+  registrationForm.reset();
+  $('#register-email').value = address;
+  $('#register-name').focus();
+}
+
+function showRecovery(address = '') {
+  page('Definir ou recuperar senha', 'Se você usava códigos para entrar, confirme seu e-mail aqui para definir sua primeira senha.', recoveryForm);
+  $('#recover-email').value = address;
+  $('#recover-email').focus();
+}
+
+function showCode(purpose, address, sent = false) {
+  email = address;
+  codePurpose = purpose;
+  const intro = purpose === 'password'
+    ? `Se houver uma conta para ${email}, você receberá um código para definir a senha.`
+    : sent ? `Digite o código de confirmação enviado para ${email}.`
+           : `Use o código de cadastro de ${email} ou peça outro em «Reenviar código».`;
+  page('Confirme seu e-mail', intro, codeForm);
+  $('#account-remember-label').hidden = !rememberSupported || purpose === 'password';
+  $('#account-code').value = '';
+  $('#account-code').focus();
 }
 
 async function busy(task) {
@@ -69,7 +100,8 @@ async function openWorkspace(account) {
 }
 
 async function showAccount(account) {
-  $('#account-remember-label').hidden = account.remember_supported !== true;
+  rememberSupported = account.remember_supported === true;
+  $('#account-login-remember-label').hidden = !rememberSupported;
   if (account.active) {
     await openWorkspace(account);
   } else if (account.email) {
@@ -85,7 +117,7 @@ async function showAccount(account) {
     $('#account-empty').textContent = 'Começar com perfil vazio';
     $('#account-import').focus();
   } else if (account.configured) {
-    showEmail();
+    showLogin();
     $('#account-status').textContent = account.session_notice || '';
   } else {
     page('Login indisponível', 'O provedor de login do AutoWork ainda precisa ser configurado nesta instalação.');
@@ -98,50 +130,108 @@ async function restoreAccount() {
   try {
     account = await invoke('account_status');
   } catch (error) {
-    page('Não foi possível abrir sua sessão', 'Tente novamente para manter a sessão salva ou solicite um novo código.', retryChoice);
+    page('Não foi possível abrir sua sessão', 'Tente novamente ou entre com e-mail e senha.', retryChoice);
     throw error;
   }
   await showAccount(account);
 }
 
-$('#account-mode').addEventListener('click', () => {
-  createAccount = !createAccount;
-  showEmail();
+$('#account-mode').addEventListener('click', () => showRegistration($('#account-email').value.trim()));
+$('#register-back').addEventListener('click', () => showLogin($('#register-email').value.trim()));
+$('#account-recover').addEventListener('click', () => showRecovery($('#account-email').value.trim()));
+$('#recover-back').addEventListener('click', () => showLogin($('#recover-email').value.trim()));
+$('#account-confirm').addEventListener('click', () => {
+  const input = $('#account-email');
+  if (input.reportValidity()) showCode('signup', input.value.trim());
 });
 $('#account-retry').addEventListener('click', () => void busy(restoreAccount));
-$('#account-use-code').addEventListener('click', () => void busy(async () => {
+$('#account-use-password').addEventListener('click', () => void busy(async () => {
   await invoke('account_sign_out');
   await restoreAccount();
 }));
 
-emailForm.addEventListener('submit', event => {
+loginForm.addEventListener('submit', event => {
   event.preventDefault();
   void busy(async () => {
-    email = $('#account-email').value.trim();
-    await invoke('account_request_code', {email, createAccount});
-    page('Confira seu e-mail', `Digite o código enviado para ${email}.`, codeForm);
-    $('#account-verify').textContent = createAccount ? 'Criar conta' : 'Entrar';
-    $('#account-code').value = '';
-    $('#account-code').focus();
+    const account = await invoke('account_sign_in', {
+      email: $('#account-email').value.trim(),
+      password: $('#account-password').value,
+      remember: rememberSupported && $('#account-login-remember').checked
+    });
+    await showAccount(account);
+  });
+});
+registrationForm.addEventListener('submit', event => {
+  event.preventDefault();
+  void busy(async () => {
+    const registration = {
+      name: $('#register-name').value.trim(),
+      gender: $('#register-gender').value,
+      email: $('#register-email').value.trim(),
+      emailConfirmation: $('#register-email-confirmation').value.trim(),
+      password: $('#register-password').value,
+      passwordConfirmation: $('#register-password-confirmation').value
+    };
+    if (registration.email.toLowerCase() !== registration.emailConfirmation.toLowerCase()) {
+      throw new Error('Os endereços de e-mail precisam ser iguais.');
+    }
+    if (registration.password !== registration.passwordConfirmation) throw new Error('As senhas precisam ser iguais.');
+    await invoke('account_register', {registration});
+    registrationForm.reset();
+    showCode('signup', registration.email, true);
+  });
+});
+recoveryForm.addEventListener('submit', event => {
+  event.preventDefault();
+  void busy(async () => {
+    const address = $('#recover-email').value.trim();
+    await invoke('account_request_password_code', {email: address});
+    showCode('password', address, true);
   });
 });
 codeForm.addEventListener('submit', event => {
   event.preventDefault();
   void busy(async () => {
-    const account = await invoke('account_verify_code', {
-      email, code: $('#account-code').value,
-      remember: !$('#account-remember-label').hidden && $('#account-remember').checked
+    const code = $('#account-code').value;
+    if (codePurpose === 'password') {
+      await invoke('account_verify_password_code', {email, code});
+      $('#account-code').value = '';
+      page('Definir senha', 'Escolha a senha que você usará para entrar no AutoWork.', passwordForm);
+      $('#recover-password').focus();
+      return;
+    }
+    const account = await invoke('account_verify_signup', {
+      email, code, remember: rememberSupported && $('#account-remember').checked
     });
     $('#account-code').value = '';
     await showAccount(account);
   });
 });
 $('#account-resend').addEventListener('click', () => void busy(async () => {
-  await invoke('account_request_code', {email, createAccount});
-  $('#account-status').textContent = 'Novo código enviado.';
+  await invoke(codePurpose === 'signup' ? 'account_resend_signup' : 'account_request_password_code', {email});
+  $('#account-status').textContent = codePurpose === 'signup' ? 'Novo código solicitado.' : 'Se houver uma conta, um novo código será enviado.';
   $('#account-code').focus();
 }));
-$('#account-back').addEventListener('click', showEmail);
+$('#account-back').addEventListener('click', () => {
+  $('#account-code').value = '';
+  if (codePurpose === 'signup') showLogin(email);
+  else showRecovery(email);
+});
+passwordForm.addEventListener('submit', event => {
+  event.preventDefault();
+  void busy(async () => {
+    const password = $('#recover-password').value;
+    const confirmation = $('#recover-password-confirmation').value;
+    if (password !== confirmation) throw new Error('As senhas precisam ser iguais.');
+    await invoke('account_set_password', {password, confirmation});
+    showLogin(email);
+    $('#account-status').textContent = 'Senha salva. Entre com seu e-mail e a nova senha.';
+  });
+});
+$('#password-back').addEventListener('click', () => void busy(async () => {
+  await invoke('account_sign_out');
+  showLogin(email);
+}));
 for (const [selector, importLegacy] of [['#account-import', true], ['#account-empty', false]]) {
   $(selector).addEventListener('click', () => void busy(async () => {
     const account = await invoke('account_open_profile', {importLegacy});
@@ -156,7 +246,7 @@ for (const [selector, importLegacy] of [['#account-import', true], ['#account-em
 }
 $('#account-cancel').addEventListener('click', () => void busy(async () => {
   await invoke('account_sign_out');
-  showEmail();
+  showLogin();
 }));
 $('#account-sign-out').addEventListener('click', async event => {
   const button = event.currentTarget;

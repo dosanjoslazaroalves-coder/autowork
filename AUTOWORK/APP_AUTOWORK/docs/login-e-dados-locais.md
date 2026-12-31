@@ -1,6 +1,10 @@
 # Login do AutoWork e dados locais
 
-Escolha **Criar conta** para confirmar um novo endereço por código de e-mail. Use **Entrar** para acessar uma conta existente. No Windows, **Manter minha conta conectada neste PC** permite reabrir o AutoWork sem pedir outro código enquanto o Supabase puder renovar a sessão. O Windows protege a credencial salva para o usuário deste PC. **Sair da conta** remove a credencial. O cadastro, o login e a renovação precisam de internet. Depois de entrar, o perfil local continua disponível durante a sessão.
+Escolha **Criar conta** e informe nome, gênero, e-mail e senha. Confirme o e-mail e a senha no formulário e digite o código recebido para verificar o endereço. Depois, use **Entrar** com e-mail e senha. Se fechar o aplicativo durante a confirmação, informe o e-mail na tela inicial e escolha **Confirmar cadastro** para usar ou reenviar o código.
+
+Se já tem uma conta que usava códigos para entrar, escolha **Definir ou recuperar senha**. Confirme o endereço com o código e salve uma senha para a mesma conta. Esse fluxo também serve para recuperar uma senha esquecida. O nome e a escolha de gênero ficam no cadastro do Supabase Auth, que gerencia as senhas.
+
+No Windows, **Manter minha conta conectada neste PC** permite reabrir o AutoWork enquanto o Supabase puder renovar a sessão. O Windows protege a credencial salva para o usuário deste PC. **Sair da conta** remove a credencial. O cadastro, o login e a renovação precisam de internet. Depois de entrar, o perfil local continua disponível durante a sessão.
 
 O núcleo e o agendador são iniciados depois da autenticação e encerrados ao sair. O identificador da conta define o perfil SQLite no PC. Agenda, histórico, memórias, anexos e configurações do núcleo ficam nesse perfil. Preferências da interface também são separadas por conta. O atalho global é uma preferência da instalação. Esses perfis separam contas na interface do AutoWork. O acesso aos arquivos no disco segue as permissões da conta Windows.
 
@@ -9,7 +13,7 @@ Na primeira abertura do perfil, o usuário pode importar as bases SQLite de uma 
 ## Configurar um projeto de autenticação
 
 1. Crie um projeto Supabase exclusivo para o AutoWork. Habilite o provedor de e-mail, o cadastro e a confirmação de e-mail.
-2. Inclua `{{ .Token }}` nos modelos **Confirm sign up** e **Magic link or OTP**. Mantenha um código de seis a dez dígitos e os limites de envio e verificação do Supabase. [Login por código de e-mail](https://supabase.com/docs/guides/auth/auth-email-passwordless)
+2. Inclua `{{ .Token }}` nos modelos **Confirm sign up** e **Reset password** para enviar um código. Mantenha o modelo **Magic link or OTP** se ainda houver instalações que usam o login por código. [Modelos de e-mail do Supabase](https://supabase.com/docs/guides/auth/auth-email-templates)
 3. Para enviar códigos a outros endereços, configure um serviço SMTP personalizado ou um hook **Send Email** com um provedor de e-mail. [Configuração de SMTP](https://supabase.com/docs/guides/auth/auth-smtp)
 4. Registre a URL `https://<referencia>.supabase.co` e a chave `sb_publishable_…` nas variáveis do repositório `AUTOWORK_AUTH_URL` e `AUTOWORK_AUTH_PUBLISHABLE_KEY` antes de empacotar. Para uma instalação de teste sem essas variáveis na compilação, crie `%APPDATA%\com.autowork.desktop\auth-provider.json` com a estrutura abaixo e reabra o AutoWork. [Chaves do Supabase](https://supabase.com/docs/guides/api/api-keys)
 
@@ -22,11 +26,19 @@ Na primeira abertura do perfil, o usuário pode importar as bases SQLite de uma 
 
 O projeto precisa apenas do Supabase Auth. A agenda e o histórico continuam no SQLite e nenhuma tabela da aplicação precisa ser criada no Postgres.
 
+No painel **Authentication → Emails**, o corpo de **Reset password** pode usar este modelo.
+
+```html
+<h2>Defina sua senha do AutoWork</h2>
+<p>Digite este código na janela do AutoWork.</p>
+<p><strong>{{ .Token }}</strong></p>
+```
+
 ## Envio por SMTP do Gmail
 
 A configuração do AutoWork usa uma conta Gmail dedicada como remetente. Em **Authentication → Emails → SMTP Settings**, use `smtp.gmail.com` na porta `587`, informe o Gmail dedicado como usuário e remetente e guarde a senha de app no campo de senha do Supabase. O Google exige verificação em duas etapas para gerar essa senha. [Senhas de app do Google](https://support.google.com/accounts/answer/185833?hl=pt-BR)
 
-Mantenha `{{ .Token }}` nos modelos de confirmação de cadastro e de login e deixe o hook **Send Email** desativado enquanto o SMTP estiver em uso. Confira os limites do Gmail e do Supabase antes de ampliar o número de usuários. [Limites do Gmail](https://support.google.com/mail/answer/22839?hl=pt-BR) · [Limites do Supabase Auth](https://supabase.com/docs/guides/auth/rate-limits)
+Mantenha `{{ .Token }}` nos modelos de confirmação de cadastro e recuperação de senha. Deixe o hook **Send Email** desativado enquanto o SMTP estiver em uso. Confira os limites do Gmail e do Supabase antes de ampliar o número de usuários. [Limites do Gmail](https://support.google.com/mail/answer/22839?hl=pt-BR) · [Limites do Supabase Auth](https://supabase.com/docs/guides/auth/rate-limits)
 
 ## Testar o código sem SMTP próprio
 
@@ -48,4 +60,6 @@ No plano gratuito, o hook HTTPS **Send Email** do Supabase pode entregar o códi
 - Crie uma conta com um endereço autorizado a receber e-mails e confira que um código incorreto mantém o aplicativo bloqueado.
 - Entre com o código válido e crie uma conversa e uma rotina de teste. Feche e reabra o AutoWork com a opção de manter a conta conectada marcada. Confira que ele abre o mesmo perfil e que você consegue reencontrar a conversa no **Histórico**.
 - Use **Sair da conta** e verifique que reabrir o app e acionar o atalho global levam à tela de login.
+- Entre novamente com e-mail e senha e confira que o histórico da conta está disponível.
+- Para uma conta antiga, use **Definir ou recuperar senha** e confirme que ela abre o mesmo perfil local.
 - Entre com outro e-mail e confira que os dados da primeira conta não aparecem. Volte à primeira conta para confirmar a persistência no mesmo PC.
