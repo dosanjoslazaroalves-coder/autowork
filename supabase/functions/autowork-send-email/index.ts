@@ -50,10 +50,11 @@ export function mailHook(settings: Settings, send: typeof fetch = fetch) {
     if (!/^[^\s@<>]+@[^\s@<>]+$/.test(destination)) {
       return fail(400, "Destinatário inválido.");
     }
-    if ((action !== "signup" && action !== "magiclink") ||
+    if ((action !== "signup" && action !== "magiclink" && action !== "recovery") ||
         typeof code !== "string" || !/^\d{6,10}$/.test(code)) {
       return fail(400, "Evento de login não aceito.");
     }
+    const purpose = action === "recovery" ? "para definir sua senha" : "de acesso";
 
     const deliveryId = request.headers.get("webhook-id");
     if (!deliveryId || deliveryId.length > 230) {
@@ -71,8 +72,8 @@ export function mailHook(settings: Settings, send: typeof fetch = fetch) {
         body: JSON.stringify({
           from: `AutoWork <${fromEmail || "onboarding@resend.dev"}>`,
           to: [destination],
-          subject: "Seu código de acesso ao AutoWork",
-          text: `Seu código de acesso é ${code}. Digite-o no aplicativo AutoWork. Se você não pediu este código, ignore este e-mail.`,
+          subject: action === "recovery" ? "Seu código para definir a senha do AutoWork" : "Seu código de acesso ao AutoWork",
+          text: `Seu código ${purpose} é ${code}. Digite-o no aplicativo AutoWork. Se você não pediu este código, ignore este e-mail.`,
         }),
         redirect: "error",
         signal: AbortSignal.timeout(3500),

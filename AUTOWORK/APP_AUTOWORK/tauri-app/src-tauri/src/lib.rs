@@ -62,8 +62,13 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             accounts::account_status,
-            accounts::account_request_code,
-            accounts::account_verify_code,
+            accounts::account_register,
+            accounts::account_sign_in,
+            accounts::account_resend_signup,
+            accounts::account_verify_signup,
+            accounts::account_request_password_code,
+            accounts::account_verify_password_code,
+            accounts::account_set_password,
             accounts::account_open_profile,
             accounts::account_sign_out,
             bridge::get_core_status,

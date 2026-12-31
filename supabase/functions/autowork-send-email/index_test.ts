@@ -32,11 +32,16 @@ Deno.test("sends the numeric code to the authorized test recipient only", async 
 
   if ((await handle(request(event(), false))).status !== 401) throw new Error("Accepted an unsigned request");
   if ((await handle(request(event("other@example.invalid")))).status !== 403) throw new Error("Accepted another recipient");
-  if ((await handle(request(event(recipient, "recovery")))).status !== 400) throw new Error("Accepted another action");
+  if ((await handle(request(event(recipient, "email_change")))).status !== 400) throw new Error("Accepted another action");
   if (calls.length) throw new Error("An invalid request reached the delivery provider");
 
   if ((await handle(request(event()))).status !== 200) throw new Error("Rejected a valid signup");
   if ((await handle(request(event(recipient, "magiclink")))).status !== 200) throw new Error("Rejected a valid login");
+  if ((await handle(request(event(recipient, "recovery")))).status !== 200) throw new Error("Rejected a valid password recovery");
+  const recovery = JSON.parse(String(calls.at(-1)?.init.body));
+  if (recovery.subject !== "Seu código para definir a senha do AutoWork") {
+    throw new Error("Sent a recovery code with an unexpected subject");
+  }
   for (const call of calls) {
     const message = JSON.parse(String(call.init.body));
     if (
