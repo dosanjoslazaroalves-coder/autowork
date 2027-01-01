@@ -467,6 +467,10 @@ def main() -> None:
     # anunciar prontidão HTTP. O primeiro comando não deve pagar esse custo
     # nem inicializar bibliotecas nativas em um worker concorrente.
     startup = service.status()
+    if startup.get("ready") and startup.get("tts_enabled"):
+        from audio.tts import precarregar
+
+        threading.Thread(target=precarregar, name="autowork-piper-preload", daemon=True).start()
     LOGGER.info("Núcleo inicializado: ready=%s state=%s", startup.get("ready"), startup.get("state"))
     LOGGER.info("[FastAPI] iniciando executável=%s cwd=%s PID=%s host=%s porta=%s owner=%s",
                 sys.executable, os.getcwd(), os.getpid(), settings.host, settings.port,

@@ -135,7 +135,9 @@ class ServicoApi:
         }
     )
 
-    def __init__(self, *, tts_enabled: bool = True, tts_async: bool = False) -> None:
+    def __init__(
+        self, *, tts_enabled: bool = True, tts_async: bool = False, nome_usuario: str | None = None
+    ) -> None:
         self._configurar_saida()
         self._orquestrador = None
         self._ouvinte = _OuvinteApi()
@@ -143,6 +145,7 @@ class ServicoApi:
         self._lock_inicializacao = threading.RLock()
         self._tts_enabled = tts_enabled
         self._tts_async = tts_async
+        self._nome_usuario = nome_usuario
         self._tts_thread: threading.Thread | None = None
         self._voice_thread: threading.Thread | None = None
         self._voice_stop = threading.Event()
@@ -165,6 +168,7 @@ class ServicoApi:
                 from audio.captura import ServicoCaptura
                 from audio.reconhecimento import ServicoReconhecimento
                 from core.orquestrador import Orquestrador
+                from persn_emcoes import Personalidade
 
                 # A ponte desktop precisa conseguir parar a escuta sem matar o
                 # processo; o terminal preserva seu timeout padrão (None).
@@ -176,6 +180,7 @@ class ServicoApi:
                     captura,
                     reconhecimento,
                     ouvinte=self._ouvinte,
+                    personalidade=Personalidade(nome_usuario=self._nome_usuario),
                 )
                 # A entrada textual está pronta sem calibrar/abrir o microfone.
                 orquestrador._set_estado(Estado.IDLE)

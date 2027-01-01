@@ -25,6 +25,7 @@
 .account-card h1, .account-card p { margin: 0; }
 .account-card form, #account-profile-choice { display: grid; gap: .85rem; }
 .registration-fields { display: grid; gap: .85rem; }
+.registration-preferred-name { display: grid; grid-column: 1 / -1; gap: .35rem; }
 @media (min-width: 600px) {
   .account-card:has(#account-register-form:not([hidden])) { width: min(100%, 36rem); }
   .registration-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }

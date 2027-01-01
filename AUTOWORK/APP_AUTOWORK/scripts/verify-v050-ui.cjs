@@ -102,7 +102,7 @@ async function freePort(){const server=http.createServer();await new Promise(res
      return;
    }
    if (action==='account_register') {
-     assert.deepEqual(p.registration, {name:'Pessoa Teste',gender:'prefiro_nao_informar',
+     assert.deepEqual(p.registration, {name:'Pessoa Teste',preferredName:'Lu',gender:'prefiro_nao_informar',
        email,emailConfirmation:email,password,passwordConfirmation:password});
      return;
    }
@@ -135,7 +135,7 @@ async function freePort(){const server=http.createServer();await new Promise(res
    if(p.action==='routine.save')return api('/api/routines','POST',b);
    const map={desktop:['/api/desktop'],conversations:['/api/conversations?search='+encodeURIComponent(b.search||'')],messages:['/api/messages?limit=100'+(b.before?'&before='+b.before:'')],memory:['/api/memory'],productivity:['/api/productivity'],'conversation.new':['/api/conversations','POST',b],'conversation.select':[`/api/conversations/${b.id}/select`,'POST',{}],'conversation.rename':[`/api/conversations/${b.id}`,'PATCH',{title:b.title}],'conversation.export':[`/api/conversations/${b.id}/export`],'messages.import':['/api/messages/import','POST',b],'memory.save':['/api/memory','POST',b],'memory.delete':[`/api/memory/${b.id}`,'DELETE'],'favorite.save':['/api/favorites','POST',b],'favorite.delete':[`/api/favorites/${b.id}`,'DELETE'],'plugin.set':[`/api/plugins/${b.id}`,'POST',{enabled:b.enabled}],'attachment.add':['/api/attachments','POST',b],'attachment.remove':[`/api/attachments/${b.id}`,'DELETE'],'audio.devices':['/api/audio/devices'],'audio.settings':['/api/audio/settings','PUT',b],'audio.test':['/api/audio/test','POST',{}],'audio.calibrate':['/api/audio/calibrate','POST',{}],'task.cancel':['/api/tasks/cancel','POST',{}],'request.status':[`/api/requests/${b.id}`]};assert.ok(map[p.action],p.action);return api(...map[p.action]);
   });
-  await page.addInitScript(()=>{window.__listeners={};window.__TAURI__={core:{Channel:class{constructor(){window.__channel=this;}},invoke:(name,payload)=>window.nativeInvoke(name,payload)},event:{listen:async(name,callback)=>{window.__listeners[name]=callback;return ()=>delete window.__listeners[name];}}};});
+  await page.addInitScript(()=>{window.__listeners={};window.__TAURI__={app:{getVersion:async()=> '0.5.6-test.9'},core:{Channel:class{constructor(){window.__channel=this;}},invoke:(name,payload)=>window.nativeInvoke(name,payload)},event:{listen:async(name,callback)=>{window.__listeners[name]=callback;return ()=>delete window.__listeners[name];}}};});
   await page.goto(`http://127.0.0.1:${server.address().port}`, {waitUntil: 'domcontentloaded', timeout: 60000});
   await page.getByRole('button',{name:'Definir ou recuperar senha'}).click();
   await page.locator('#recover-email').fill(legacyEmail);
@@ -151,6 +151,9 @@ async function freePort(){const server=http.createServer();await new Promise(res
   await page.getByRole('button',{name:'Criar conta',exact:true}).click();
   const registrationForm = page.locator('#account-register-form');
   await registrationForm.getByLabel('Nome',{exact:true}).fill('Pessoa Teste');
+  const preferredName = registrationForm.getByLabel('Como gostaria de ser chamado?', {exact:true});
+  assert.equal(await preferredName.getAttribute('required'), null);
+  await preferredName.fill('  Lu  ');
   await registrationForm.getByLabel('Gênero',{exact:true}).selectOption('prefiro_nao_informar');
   await registrationForm.getByLabel('E-mail',{exact:true}).fill(email);
   await registrationForm.getByLabel('Confirmar e-mail',{exact:true}).fill('diferente@example.invalid');
@@ -172,6 +175,9 @@ async function freePort(){const server=http.createServer();await new Promise(res
   await page.locator('#account-code').fill('123456');
   await page.getByRole('button',{name:'Confirmar código'}).click();
   await page.waitForFunction(()=>document.querySelector('#connection-label').textContent==='Núcleo disponível');
+  await page.locator('#footer-version').waitFor({state:'visible'});
+  assert.equal(await page.locator('#footer-version').textContent(), '0.5.6-test.9');
+  assert.equal(await page.locator('#about-version').textContent(), ' · 0.5.6-test.9');
   await page.locator('#active-account summary').click();
   await page.locator('#account-sign-out').click();
   await page.locator('#account-email').waitFor({state:'visible'});

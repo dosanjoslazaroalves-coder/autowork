@@ -19,7 +19,7 @@ _DIAS_SEMANA_PT: Tuple[str, ...] = (
     "domingo",
 )
 
-_NOME_PADRAO = "Marco"
+_NOME_PADRAO = "adm"
 
 # Templates de saudação organizados por período do dia.
 # Marcadores disponíveis: {nome}, {dia_semana}, {data}
@@ -55,8 +55,8 @@ _MODELOS_DESPEDIDA: List[str] = [
 class GeradorSaudacao:
     """Gera saudações e despedidas inteligentes com alternância de variações."""
 
-    def __init__(self, nome_usuario: str = _NOME_PADRAO) -> None:
-        self.nome_usuario = nome_usuario
+    def __init__(self, nome_usuario: Optional[str] = None) -> None:
+        self.nome_usuario = (nome_usuario or "").strip() or _NOME_PADRAO
         self._ultima_saudacao: Optional[str] = None
         self._ultima_despedida: Optional[str] = None
 

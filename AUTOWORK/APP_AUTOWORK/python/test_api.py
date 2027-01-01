@@ -1,6 +1,8 @@
 import os
 from uuid import UUID
 
+import pytest
+
 os.environ.setdefault("AUTOWORK_TTS_ENABLED", "0")
 os.environ.setdefault("AUTOWORK_SESSION_TOKEN", "test-only-local-session")
 
@@ -10,6 +12,7 @@ import api as api_module
 from api import PersistentRequestRegistry, app
 from core.estados import Estado
 from core.servico_api import _EVENT_REQUEST_ID, _OuvinteApi
+from service import AutoworkService
 from uuid import uuid4
 
 
@@ -31,6 +34,22 @@ def test_status_reports_local_services() -> None:
     assert body["api"] == "online"
     assert body["autowork"] == "online"
     assert body["mode"] == "local"
+
+
+@pytest.mark.parametrize(
+    ("configured_name", "expected"),
+    [(None, "adm"), ("   ", "adm"), ("  Lu  ", "Lu")],
+)
+def test_desktop_personality_uses_the_accounts_preferred_name(
+    monkeypatch, configured_name, expected
+) -> None:
+    if configured_name is None:
+        monkeypatch.delenv("AUTOWORK_PREFERRED_NAME", raising=False)
+    else:
+        monkeypatch.setenv("AUTOWORK_PREFERRED_NAME", configured_name)
+    core = AutoworkService()._load_core()
+    saudacao = core._obter_orquestrador().personalidade.saudar()
+    assert f", {expected}." in saudacao
 
 
 def test_command_uses_real_autowork_core() -> None:

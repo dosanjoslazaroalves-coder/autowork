@@ -60,6 +60,22 @@ struct User {
     id: Uuid,
     email: String,
     email_confirmed_at: Option<String>,
+    #[serde(default)]
+    user_metadata: serde_json::Value,
+}
+
+impl User {
+    fn preferred_name(&self) -> &str {
+        self.user_metadata.get("preferred_name")
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|name| valid_preferred_name(name))
+            .unwrap_or_default()
+    }
+}
+
+fn valid_preferred_name(name: &str) -> bool {
+    name.chars().count() <= 120 && !name.chars().any(char::is_control)
 }
 
 #[derive(Deserialize)]
@@ -102,6 +118,8 @@ enum Gender {
 #[serde(rename_all = "camelCase")]
 pub struct Registration {
     name: String,
+    #[serde(default)]
+    preferred_name: String,
     gender: Gender,
     email: String,
     email_confirmation: String,
@@ -339,6 +357,10 @@ impl Accounts {
         if name.is_empty() || name.chars().count() > 120 || name.chars().any(char::is_control) {
             return Err("Informe um nome válido de até 120 caracteres.".into());
         }
+        let preferred_name = registration.preferred_name.trim();
+        if !valid_preferred_name(preferred_name) {
+            return Err("Informe uma forma de tratamento válida de até 120 caracteres.".into());
+        }
         let email = email_address(&registration.email)?;
         if !email.eq_ignore_ascii_case(email_address(&registration.email_confirmation)?) {
             return Err("Os endereços de e-mail precisam ser iguais.".into());
@@ -348,7 +370,7 @@ impl Accounts {
         let response = auth_response(
             self.request(provider, Method::POST, "/auth/v1/signup").json(&json!({
                 "email": email, "password": registration.password,
-                "data": {"name": name, "gender": registration.gender}
+                "data": {"name": name, "gender": registration.gender, "preferred_name": preferred_name}
             })),
             "Não foi possível iniciar o cadastro. Confira os dados e tente novamente.",
         ).await?;
@@ -514,7 +536,11 @@ pub async fn account_open_profile(app: AppHandle, accounts: State<'_, Accounts>,
     let mut guard = accounts.account.lock().await;
     let account = guard.as_mut().ok_or("Entre na sua conta primeiro.")?;
     if account.runtime.is_none() {
-        let bridge = Arc::new(CoreBridge::new(app, account.profile.clone()));
+        let bridge = Arc::new(CoreBridge::new(
+            app,
+            account.profile.clone(),
+            account.session.user.preferred_name().to_owned(),
+        ));
         if import_legacy {
             bridge.import_profile(&accounts.directory).await?;
         }
@@ -635,13 +661,24 @@ mod tests {
         assert!(config("https://abcdefghijklmnopqrst.supabase.co/auth/v1", key).is_none());
     }
 
+    #[test]
+    fn a_preferred_name_is_optional_for_existing_accounts() {
+        let mut user = json!({"id": Uuid::new_v4(), "email": "pessoa@example.invalid"});
+        assert_eq!(serde_json::from_value::<User>(user.clone()).unwrap().preferred_name(), "");
+        for preferred_name in [json!(42), json!("  "), json!("nome\u{0000}inválido"), json!("a".repeat(121))] {
+            user["user_metadata"] = json!({"preferred_name": preferred_name});
+            assert_eq!(serde_json::from_value::<User>(user.clone()).unwrap().preferred_name(), "");
+        }
+    }
+
     #[cfg(windows)]
     #[test]
     fn restores_and_rotates_the_session_for_the_same_profile() {
         let directory = env::temp_dir().join(format!("autowork-restore-test-{}", Uuid::new_v4()));
         let user_id = Uuid::new_v4().to_string();
         let session = json!({
-            "user": {"id": user_id, "email": "pessoa@example.invalid"},
+            "user": {"id": user_id, "email": "pessoa@example.invalid",
+                "user_metadata": {"preferred_name": "Lu"}},
             "access_token": "verified-test-access", "refresh_token": "rotated-test-refresh"
         });
         let refresh = "POST /auth/v1/token?grant_type=refresh_token";
@@ -666,6 +703,7 @@ mod tests {
             assert_eq!(view.email.as_deref(), Some("pessoa@example.invalid"));
             assert_eq!(view.profile_key, Some(format!("{TEST_PROJECT}:{user_id}")));
             assert_eq!(reopened.lock().await.as_ref().unwrap().profile, directory.join("profiles").join(TEST_PROJECT).join(&user_id));
+            assert_eq!(reopened.lock().await.as_ref().unwrap().session.user.preferred_name(), "Lu");
             assert_eq!(crate::saved_session::read(&saved_path).unwrap().unwrap().refresh_token, "rotated-test-refresh");
             let expired = new_instance().status().await.unwrap();
             assert!(expired.email.is_none());
@@ -682,7 +720,8 @@ mod tests {
         let password = "Cadastro-teste-42";
         let user_id = Uuid::new_v4();
         let session = json!({
-            "user": {"id": user_id.to_string(), "email": email, "email_confirmed_at": "2026-12-30T12:00:00Z"},
+            "user": {"id": user_id.to_string(), "email": email, "email_confirmed_at": "2026-12-30T12:00:00Z",
+                "user_metadata": {"preferred_name": "Lu"}},
             "access_token": "test-access", "refresh_token": "test-refresh"
         });
         let sign_in = "POST /auth/v1/token?grant_type=password";
@@ -690,7 +729,7 @@ mod tests {
         let (url, mock) = mock_provider(vec![
             exchange("POST /auth/v1/signup",
                 json!({"email": email, "password": password,
-                    "data": {"name": "Pessoa Teste", "gender": "prefiro_nao_informar"}}),
+                    "data": {"name": "Pessoa Teste", "gender": "prefiro_nao_informar", "preferred_name": "Lu"}}),
                 "200 OK", json!({"id": user_id.to_string(), "email": email})),
             exchange(sign_in, credentials.clone(), "400 Bad Request", json!({"error_code": "email_not_confirmed"})),
             exchange("POST /auth/v1/verify", json!({"email": email, "token": "123456", "type": "signup"}),
@@ -701,6 +740,7 @@ mod tests {
         let accounts = test_accounts(directory, url);
         let registration = |confirmation: &str| Registration {
             name: " Pessoa Teste ".into(),
+            preferred_name: "  Lu  ".into(),
             gender: Gender::PrefiroNaoInformar,
             email: email.into(),
             email_confirmation: confirmation.into(),
@@ -712,14 +752,19 @@ mod tests {
             let mut mismatched = registration(email);
             mismatched.password_confirmation = "Diferente-42".into();
             assert!(accounts.register(mismatched).await.is_err());
+            let mut invalid = registration(email);
+            invalid.preferred_name = "a".repeat(121);
+            assert!(accounts.register(invalid).await.is_err());
             accounts.register(registration("PESSOA@example.invalid")).await.unwrap();
             assert!(accounts.lock().await.is_none());
             assert!(accounts.sign_in(email, password, false).await.err().unwrap().contains("Confirmar cadastro"));
             let first = accounts.confirm_signup(email, "123456", false).await.unwrap();
+            assert_eq!(accounts.lock().await.as_ref().unwrap().session.user.preferred_name(), "Lu");
             accounts.lock().await.take();
             let later = accounts.sign_in(email, password, false).await.unwrap();
             assert_eq!(first.profile_key, Some(format!("{TEST_PROJECT}:{user_id}")));
             assert_eq!(later.profile_key, first.profile_key);
+            assert_eq!(accounts.lock().await.as_ref().unwrap().session.user.preferred_name(), "Lu");
         });
         mock.join().unwrap();
     }

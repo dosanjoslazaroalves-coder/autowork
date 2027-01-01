@@ -2,6 +2,8 @@
 
 Escolha **Criar conta** e informe nome, gênero, e-mail e senha. Confirme o e-mail e a senha no formulário e digite o código recebido para verificar o endereço. Depois, use **Entrar** com e-mail e senha. Se fechar o aplicativo durante a confirmação, informe o e-mail na tela inicial e escolha **Confirmar cadastro** para usar ou reenviar o código.
 
+Em **Como gostaria de ser chamado?**, informe o nome que o AutoWork deve usar nas saudações. O campo é opcional. Se ficar vazio, ou se a conta foi criada sem essa preferência, o AutoWork usa **adm**.
+
 Se já tem uma conta que usava códigos para entrar, escolha **Definir ou recuperar senha**. Confirme o endereço com o código e salve uma senha para a mesma conta. Esse fluxo também serve para recuperar uma senha esquecida. O nome e a escolha de gênero ficam no cadastro do Supabase Auth, que gerencia as senhas.
 
 No Windows, **Manter minha conta conectada neste PC** permite reabrir o AutoWork enquanto o Supabase puder renovar a sessão. O Windows protege a credencial salva para o usuário deste PC. **Sair da conta** remove a credencial. O cadastro, o login e a renovação precisam de internet. Depois de entrar, o perfil local continua disponível durante a sessão.

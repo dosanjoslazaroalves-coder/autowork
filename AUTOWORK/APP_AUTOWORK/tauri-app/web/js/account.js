@@ -166,6 +166,7 @@ registrationForm.addEventListener('submit', event => {
   void busy(async () => {
     const registration = {
       name: $('#register-name').value.trim(),
+      preferredName: $('#register-preferred-name').value.trim(),
       gender: $('#register-gender').value,
       email: $('#register-email').value.trim(),
       emailConfirmation: $('#register-email-confirmation').value.trim(),
