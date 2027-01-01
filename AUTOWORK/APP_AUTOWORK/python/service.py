@@ -161,6 +161,7 @@ class AutoworkService:
                 self._core = modulo.ServicoApi(
                     tts_enabled=self._tts_enabled,
                     tts_async=True,
+                    nome_usuario=os.environ.get("AUTOWORK_PREFERRED_NAME"),
                 )
                 if self.desktop:
                     self._configure_core(self._core)

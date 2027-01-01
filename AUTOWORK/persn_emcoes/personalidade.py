@@ -32,7 +32,7 @@ class ConfiguracaoFala:
 
 # Variações para comandos não reconhecidos
 _FRASES_NAO_RECONHECIDO: List[str] = [
-    "Não reconheci esse comando, senhor.",
+    "Não reconheci esse comando, {nome}.",
     "Não consegui identificar essa instrução.",
     "Instrução não compreendida. Poderia repetir?",
     "Não localizei essa ação nos módulos ativos.",
@@ -43,7 +43,7 @@ _FRASES_SUCESSO: List[str] = [
     "Operação concluída com sucesso.",
     "Comando executado.",
     "Ação finalizada com êxito.",
-    "Pronto, senhor.",
+    "Pronto, {nome}.",
 ]
 
 # Variações para erros apresentados ao usuário
@@ -79,10 +79,10 @@ _PADROES_ESTILO: Tuple[_PadraoBuilder, ...] = (
 class Personalidade:
     """Núcleo da identidade verbal e conduta comunicativa do AUTOWORK."""
 
-    def __init__(self, nome_usuario: str = "Marco") -> None:
-        self.nome_usuario = nome_usuario
+    def __init__(self, nome_usuario: Optional[str] = None) -> None:
         self.emocao = ControladorEmocional(EstadoEmocional.NEUTRO)
         self.saudador = GeradorSaudacao(nome_usuario=nome_usuario)
+        self.nome_usuario = self.saudador.nome_usuario
         self.feedback = GerenciadorFeedback()
 
         self._ultima_fala_sucesso: Optional[str] = None
@@ -109,7 +109,7 @@ class Personalidade:
         candidatas = [f for f in _FRASES_NAO_RECONHECIDO if f != self._ultima_fala_nao_reconhecido] or _FRASES_NAO_RECONHECIDO
         escolhida = random.choice(candidatas)
         self._ultima_fala_nao_reconhecido = escolhida
-        return escolhida
+        return escolhida.format(nome=self.nome_usuario)
 
     def confirmar_conclusao(self, detalhe: Optional[str] = None) -> str:
         """Retorna uma fala polida de sucesso/conclusão."""
@@ -120,7 +120,7 @@ class Personalidade:
         candidatas = [f for f in _FRASES_SUCESSO if f != self._ultima_fala_sucesso] or _FRASES_SUCESSO
         escolhida = random.choice(candidatas)
         self._ultima_fala_sucesso = escolhida
-        return escolhida
+        return escolhida.format(nome=self.nome_usuario)
 
     def erro_amigavel(self, mensagem_original: Optional[str] = None) -> str:
         """Gera uma mensagem de erro compreensiva e elegante sem jargão desnecessário."""

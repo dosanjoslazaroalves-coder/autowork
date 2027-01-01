@@ -33,6 +33,7 @@ pub struct CoreBridge {
     process: Mutex<Option<Child>>,
     launch: LaunchConfig,
     data_dir: PathBuf,
+    preferred_name: String,
     closed: AtomicBool,
     event_cursor: AtomicU64,
     server_pid: Mutex<Option<u64>>,
@@ -41,7 +42,7 @@ pub struct CoreBridge {
 }
 
 impl CoreBridge {
-    pub fn new(app: AppHandle, data_dir: PathBuf) -> Self {
+    pub fn new(app: AppHandle, data_dir: PathBuf, preferred_name: String) -> Self {
         let core_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .ancestors()
             .nth(3)
@@ -67,6 +68,7 @@ impl CoreBridge {
             process: Mutex::new(None),
             launch,
             data_dir,
+            preferred_name,
             closed: AtomicBool::new(false),
             event_cursor: AtomicU64::new(0),
             server_pid: Mutex::new(None),
@@ -176,6 +178,7 @@ impl CoreBridge {
             .env("AUTOWORK_SESSION_TOKEN", &self.token)
             .env("AUTOWORK_PARENT_PID", std::process::id().to_string())
             .env("AUTOWORK_STATE_DIR", data_dir)
+            .env("AUTOWORK_PREFERRED_NAME", &self.preferred_name)
             .env("AUTOWORK_TTS_ENABLED", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::null())

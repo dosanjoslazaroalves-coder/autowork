@@ -19,6 +19,17 @@ let controlsKey='',operationKey='';
 let syncing=null, refreshTimer=null, lastPid=null,lastMetrics=0,lastAnnounced='',requestInFlight=false;
 const pages=pagesUI(state,reload,send,selectConversation);
 
+async function renderAppVersion() {
+  try {
+    const version = await window.__TAURI__?.app?.getVersion();
+    if (!version) return;
+    $('#footer-version').textContent = version;
+    $('#about-version').textContent = ' · ' + version;
+  } catch (error) {
+    console.warn('Não foi possível consultar a versão do AutoWork.', error);
+  }
+}
+
 function setControls(){
   const ready=state.connection==='ready';
   const key=JSON.stringify([ready,state.busy,state.voiceRunning,state.core?.active_task?.task_id,$('#command-input').value.trim().length,state.desktop?.voice_settings?.push_to_talk]);
@@ -150,6 +161,7 @@ $('#rename-chat').addEventListener('click',()=>{if(!state.desktop)return;$('#edi
 $('#edit-dialog').addEventListener('close',()=>{if($('#edit-dialog').returnValue==='save')void api('conversation.rename',{id:state.desktop.active_conversation,title:$('#edit-value').value}).then(reload).catch(notice);});
 document.addEventListener('keydown',event=>{if(matchesShortcut(event,settings.prefs.paletteShortcut)){event.preventDefault();if(!$('#command-palette').open)openPalette();return;}for(const favorite of state.desktop?.favorites||[]){if(matchesShortcut(event,favorite.shortcut)){event.preventDefault();void send(favorite.command).catch(notice);break;}}});
 window.addEventListener('focus',()=>{if(state.connection==='ready')scheduleReload();});
+void renderAppVersion();
 renderChat(state.messages,reconcile,state.desktop?.attachments||[]);connection({state:'initializing'});
 let unsubscribe=()=>{};
 void subscribe(batch,connection,value=>graphics.setPaused(Boolean(value))).then(release=>{unsubscribe=release;return invoke('get_core_status');}).then(value=>{connection({state:value.ready?'ready':'partial'});snapshot(value);}).catch(error=>{connection({state:'disconnected'});$('#message-hint').textContent=String(error);});

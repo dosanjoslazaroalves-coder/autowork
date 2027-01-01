@@ -155,12 +155,13 @@ def test_integracao_apresentacao_e_tts() -> None:
 
 
 # ── 10. Inicialização do AUTOWORK ───────────────────────────────────
-def test_inicializacao_autowork() -> None:
+@pytest.mark.parametrize(("nome_usuario", "nome_esperado"), [("Lu", "Lu"), (None, "adm")])
+def test_inicializacao_autowork(nome_usuario, nome_esperado) -> None:
     mock_captura = MagicMock()
     mock_stt = MagicMock()
     mock_ouvinte = MagicMock(spec=["ao_resposta", "ao_estado", "ao_transcricao", "ao_status"])
 
-    persn = Personalidade(nome_usuario="Marco")
+    persn = Personalidade(nome_usuario=nome_usuario)
     orq = Orquestrador(mock_captura, mock_stt, ouvinte=mock_ouvinte, personalidade=persn)
 
     with patch.object(orq, "_ciclo", side_effect=lambda: orq.parar()), \
@@ -172,8 +173,9 @@ def test_inicializacao_autowork() -> None:
         mock_ouvinte.ao_resposta.assert_called()
         args = mock_ouvinte.ao_resposta.call_args[0][0]
         assert "mensagem" in args
-        assert "Marco" in args["mensagem"]
-        assert mock_falar.called or mock_niveis.called
+        assert f", {nome_esperado}." in args["mensagem"]
+        narracao = mock_falar if mock_falar.called else mock_niveis
+        assert narracao.call_args.args[0] == args["mensagem"]
 
 
 # ── 11. Influência da Personalidade nos Parâmetros de Fala ───────────
