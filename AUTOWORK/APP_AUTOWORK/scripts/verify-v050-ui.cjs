@@ -218,7 +218,7 @@ async function freePort(){const server=http.createServer();await new Promise(res
   });
   assert.equal(await page.locator('#routine-actions').evaluate(input => input.readOnly), false);
   await page.locator('[data-page="home"]').click();
-  let polling=false;poll=setInterval(async()=>{if(polling)return;polling=true;try{const value=await api(`/api/events?after=${cursor}`);cursor=value.cursor;await page.evaluate(batch=>window.__channel?.onmessage?.(batch),value);}catch{}finally{polling=false;}},40);
+  let polling=false, suppressPoll=false;poll=setInterval(async()=>{if(polling||suppressPoll)return;polling=true;try{const value=await api(`/api/events?after=${cursor}`);cursor=value.cursor;await page.evaluate(batch=>window.__channel?.onmessage?.(batch),value);}catch{}finally{polling=false;}},40);
   await page.locator('#command-input').fill('que horas são');await page.locator('#send-button').click();await page.waitForFunction(()=>document.querySelectorAll('.message.assistant').length===1);assert.equal(await page.locator('.message.user').count(),1);
   await page.waitForTimeout(250);assert.equal(await page.locator('.message.assistant').count(),1);
   await page.screenshot({path:path.join(out,'central-v050.png'),fullPage:true});
@@ -232,6 +232,31 @@ async function freePort(){const server=http.createServer();await new Promise(res
       return context?.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data[3] > 0;
     });
   }
+  suppressPoll = true;
+  const coreStatus = await api('/api/status');
+  const audioSamples = [
+    {label:'atual', state:'FALANDO', source:'piper', age:50, visible:true},
+    {label:'expirada', state:'FALANDO', source:'piper', age:2000, visible:false},
+    {label:'ociosa', state:'IDLE', source:null, age:50, visible:false},
+  ];
+  for (const sample of audioSamples) {
+    const result = await page.waitForFunction(({coreStatus, sample}) => {
+      const metrics = JSON.parse(document.querySelector('#processing-metrics').textContent || '{}');
+      if (metrics.processamento?.amostra_teste === sample.label) return metrics;
+      window.__channel.onmessage({version:1,events:[],snapshot:{
+        ...coreStatus,
+        state: sample.state,
+        audio_source: sample.source,
+        audio_timestamp: new Date(Date.now() - sample.age).toISOString(),
+        processing_metrics: {amostra_teste:sample.label},
+      }});
+      return false;
+    }, {coreStatus, sample});
+    const {idade_amostra_pcm_ms: sampleAge} = await result.jsonValue();
+    if (sample.visible) assert.ok(sampleAge >= 50 && sampleAge <= 1000);
+    else assert.equal(sampleAge, null);
+  }
+  suppressPoll = false;
   await page.locator('#toggle-voice').click();await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('Microfone indisponível'));assert.equal(await page.locator('#send-button').isDisabled(),true);await page.locator('#command-input').fill('que dia é hoje');assert.equal(await page.locator('#send-button').isEnabled(),true);await page.locator('#command-input').fill('');
   await page.keyboard.press('Control+k');assert.ok(await page.locator('#command-palette').isVisible());await page.locator('#palette-search').fill('Horário local');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');await page.waitForFunction(()=>document.querySelectorAll('.message.assistant').length===2);
   await page.locator('[data-page="memory"]').click();await page.locator('#memory-content').fill('Prefiro respostas curtas');await page.locator('#memory-form button.primary').click();await page.waitForFunction(()=>document.querySelector('#memory-list').textContent.includes('Prefiro respostas curtas'));assert.ok((await page.locator('#memory-list').innerText()).includes('Somente armazenamento local'));
@@ -297,7 +322,7 @@ async function freePort(){const server=http.createServer();await new Promise(res
   assert.deepEqual(await api('/api/conversations'), conversationsBefore);
   assert.deepEqual(await api('/api/messages'), messagesBefore);
   assert.deepEqual(errors,[]);
-  const report={backend:'real Python/core; external providers disabled',transport:'Tauri IPC adapter',command:true,deduplication:true,routineRename:true,routineDeleteAfterRestart:true,historyAfterRestart:true,memory:true,favorites:true,attachments:true,safeMarkdown:true,webgl,scales,reducedMotion:true,keyboardPalette:true,unavailableMicrophoneFallback:true,reconnectionUI:true,historyAfterReload:true,pageErrors:errors};fs.writeFileSync(path.join(out,'ui-validation.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
+  const report={backend:'real Python/core; external providers disabled',transport:'Tauri IPC adapter',command:true,deduplication:true,routineRename:true,routineDeleteAfterRestart:true,historyAfterRestart:true,memory:true,favorites:true,attachments:true,safeMarkdown:true,webgl,scales,reducedMotion:true,keyboardPalette:true,unavailableMicrophoneFallback:true,diagnosticAudioSamples:true,reconnectionUI:true,historyAfterReload:true,pageErrors:errors};fs.writeFileSync(path.join(out,'ui-validation.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
  }finally{
   clearInterval(poll);await browser?.close();await new Promise(resolve=>server?.close(resolve)||resolve());
   await stopCore();
