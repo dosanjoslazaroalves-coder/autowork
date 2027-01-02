@@ -66,7 +66,16 @@ function snapshot(value,rtt){
   if(performance.now()-lastMetrics>500){
     lastMetrics=performance.now();$('#diag-pid').textContent=String(value.pid||'—');$('#audio-level').textContent=`${((Number(value.audio_level)||0)*100).toFixed(2)}% · ${value.audio_source||'silêncio'}`;
     $('#transcript-text').textContent=value.last_transcript||'—';if(Number.isFinite(rtt))$('#diag-rtt').textContent=`${rtt.toFixed(1)} ms`;
-    $('#processing-metrics').textContent=JSON.stringify({voz:value.voice_metrics||{},processamento:value.processing_metrics||{},piper:value.tts_metrics||{},reacao_visual_ms:value.audio_timestamp?Math.max(0,Date.now()-Date.parse(value.audio_timestamp)):null},null,2);
+    const sampleAge = Date.now() - Date.parse(value.audio_timestamp);
+    const audioActive = value.audio_source === 'microphone' || value.audio_source === 'piper';
+    // O núcleo conserva o nível RMS por até um segundo após receber a amostra.
+    const currentSample = state.connection === 'ready' && audioActive && sampleAge >= 0 && sampleAge <= 1000;
+    $('#processing-metrics').textContent = JSON.stringify({
+      voz: value.voice_metrics || {},
+      processamento: value.processing_metrics || {},
+      piper: value.tts_metrics || {},
+      idade_amostra_pcm_ms: currentSample ? sampleAge : null,
+    }, null, 2);
   }
   setControls();
 }
