@@ -27,6 +27,40 @@ def test_health() -> None:
     assert response.json()["protocol"] == 1
 
 
+@pytest.mark.parametrize("runtime_enabled", [True, False])
+def test_piper_preloads_at_startup_even_with_profile_voice_off(
+    monkeypatch, tmp_path, runtime_enabled
+) -> None:
+    from threading import Event, current_thread
+
+    from audio import tts
+
+    warmed = Event()
+    worker_names = []
+
+    def preload():
+        worker_names.append(current_thread().name)
+        warmed.set()
+
+    def run(server):
+        if runtime_enabled:
+            assert warmed.wait(2), "Piper was not scheduled during startup"
+            assert worker_names == ["autowork-piper-preload"]
+
+    monkeypatch.setenv("AUTOWORK_STATE_DIR", str(tmp_path))
+    monkeypatch.setenv("AUTOWORK_TTS_ENABLED", "1" if runtime_enabled else "0")
+    monkeypatch.setattr(tts, "precarregar", preload)
+    monkeypatch.setattr(
+        api_module.service, "status", lambda: {"ready": True, "state": "IDLE", "tts_enabled": False}
+    )
+    monkeypatch.setattr(api_module, "monitor_owner", lambda server: None)
+    monkeypatch.setattr(api_module.uvicorn.Server, "run", run)
+
+    api_module.main()
+
+    assert warmed.is_set() is runtime_enabled
+
+
 def test_status_reports_local_services() -> None:
     response = client.get("/api/status")
     body = response.json()

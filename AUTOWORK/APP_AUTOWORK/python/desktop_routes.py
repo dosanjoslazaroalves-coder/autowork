@@ -104,7 +104,7 @@ def make_router(service, store, operation_gate):
     def desktop():
         from providers.diagnostico_chatbot import diagnosticar
         gemini = diagnosticar()
-        return {"version": "0.5.6", "protocol": 1, "active_conversation": store.active_id,
+        return {"version": "0.5.7", "protocol": 1, "active_conversation": store.active_id,
                 "conversations": store.conversations(limit=100), "messages": store.messages(),
                 "favorites": store.favorites(), "attachments": store.attachments(),
                 "suggestions": SUGGESTIONS, "plugins": catalog(store),

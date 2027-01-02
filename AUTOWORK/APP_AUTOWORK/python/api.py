@@ -451,23 +451,26 @@ def monitor_owner(server: uvicorn.Server) -> None:
 
 def main() -> None:
     configure_logging()
-    # Initialize native extensions on the main thread before asynchronous TTS.
-    if os.environ.get("AUTOWORK_TTS_ENABLED", "1").lower() not in {"0", "false", "off", "no"}:
-        import numpy
-        import sounddevice
-        import piper
-        LOGGER.info("Runtime nativo de áudio inicializado na thread principal")
     settings = ApiSettings()
     settings.validate()
     if not os.environ.get("AUTOWORK_SESSION_TOKEN"):
         raise RuntimeError("Defina AUTOWORK_SESSION_TOKEN antes de iniciar a API local.")
     if not os.environ.get("AUTOWORK_STATE_DIR"):
         raise RuntimeError("Defina AUTOWORK_STATE_DIR para preservar os dados e impedir núcleos duplicados.")
+    runtime_tts_enabled = os.environ.get("AUTOWORK_TTS_ENABLED", "1").lower() not in {"0", "false", "off", "no"}
+    if runtime_tts_enabled:
+        # As extensões nativas precisam ser inicializadas na thread principal.
+        import numpy
+        import sounddevice
+        import piper
+        LOGGER.info("Runtime nativo de áudio inicializado na thread principal")
     # Carregue o núcleo e extensões nativas na thread principal, antes de
     # anunciar prontidão HTTP. O primeiro comando não deve pagar esse custo
     # nem inicializar bibliotecas nativas em um worker concorrente.
     startup = service.status()
-    if startup.get("ready") and startup.get("tts_enabled"):
+    # O desktop pode ativar a fala durante a sessão. Prepare o modelo
+    # também com a fala do perfil desativada, sem abrir a saída de áudio.
+    if runtime_tts_enabled and startup.get("ready"):
         from audio.tts import precarregar
 
         threading.Thread(target=precarregar, name="autowork-piper-preload", daemon=True).start()
